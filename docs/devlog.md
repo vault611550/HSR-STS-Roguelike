@@ -1,0 +1,91 @@
+# Update Diary
+
+## 1151207
+
+- Start MVP 1
+- Create repo on github
+- Set up uv (`pyproject.toml`, `uv.lock`), pytest settings and `.gitignore`
+- Add new file `timeline.py`
+  - A constant
+    - `BASE_DISTANCE = 10000`    # 行動條總距離;下次行動所需行動值 = `BASE_DISTANCE / speed`
+  - Two classes
+    - `_Entry` (dataclass)
+      - 3 attributes
+        - `entity` : object    # 可為任意型別
+        - `speed` : float    # 單位速度
+        - `remaining` : float    # 距離下次行動還需多少行動值
+    - `Timeline`
+      - 2 attributes
+        - `_entries` : list of `_Entry`, default to empty list    # 依加入順序排列,用於決定平手
+        - `now` : float    # 戰鬥已經過的時間
+      - 4 methods
+        - `add(entity, speed) -> None`
+          - raise `ValueError` if `speed <= 0`
+          - raise `ValueError` if entity already exists
+          - append a new `_Entry`, `remaining = BASE_DISTANCE / speed`
+        - `remove(entity) -> None`
+          - raise `ValueError` if entity does not exist
+          - remove its `_Entry` from `self._entries`
+        - `next_actor() -> object`
+          - raise `IndexError` if the timeline is empty
+          - actor = the entry with the min remaining value (平手取先加入者)
+          - `elapsed = actor.remaining`
+          - subtract `elapsed` from all entries
+          - add `elapsed` to `self.now`
+          - reset `actor.remaining` and return `actor.entity`
+        - `_find(entity) -> _Entry | None`    # 底線表示內部使用
+          - return the entry whose entity `is` the target, otherwise `None`
+- Add `test_timeline.py`
+
+---
+
+## 1151208
+
+- Add new file `entity.py`
+  - A class
+    - `Entity` (dataclass)
+      - 4 attributes
+        - `name` : str    # 單位名稱
+        - `max_hp` : int    # 血量上限
+        - `speed` : float    # 單位速度
+        - `hp` : int    # 當前血量;`field(init=False)`,無法由建構參數傳入
+      - 2 methods and 1 property
+        - `__post_init__() -> None`    # `__init__()` 之後自動呼叫
+          - raise error if `max_hp <= 0`
+          - raise error if `speed <= 0`
+          - `self.hp = self.max_hp`
+        - `is_alive -> bool`    # `@property`:每次存取時重新計算,不加括號
+          - return whether the entity is alive
+        - `take_damage(amount) -> int`
+          - raise `ValueError` if `amount < 0`
+          - `lost = min(amount, self.hp)`    # 血量不可低於 0
+          - subtract `lost` from `self.hp` and return `lost`
+- Add new file `card.py`
+  - A class
+    - `Card` (dataclass, `frozen=True`)    # 卡牌只放資料,屬性不可重新指派
+      - 3 attributes
+        - `name` : str    # 卡片名稱
+        - `cost` : int    # 能量消耗
+        - `effects` : list of dict, default to empty list    # `default_factory=list`,每個實例各有一份
+      - A class method
+        - `from_dict(cls, data) -> Card`    # `@classmethod`,子類別呼叫時會建立子類別
+          - create and return a `Card` from a dict
+- Add new file `effects.py`
+  - A dictionary
+    - `EFFECT_HANDLERS`    # dispatch table
+      - key : str    # 效果類型
+      - value : function    # 對應的處理函式
+  - 3 functions
+    - `_damage(effect, source, target) -> None`
+      - call `target.take_damage` to reduce target's hp
+      - 3 parameters
+        - `effect` : dict    # 效果類型及數值
+        - `source` : object (should be an `Entity`)    # 效果來源,目前未使用
+        - `target` : object (should be an `Entity`)    # 效果目標
+    - `apply_effect(effect, source, target) -> None`
+      - get handler from `EFFECT_HANDLERS` by effect's type
+      - raise `ValueError` if handler is `None`
+      - run handler with the three parameters
+    - `apply_card_effects(card, source, target) -> None`
+      - execute all effects of the card in order
+- Add `test_entity.py` and `test_effects.py`
