@@ -6,6 +6,7 @@ from core.timeline import Timeline
 
 HAND_SIZE = 5       # 規則 A:每次輪到玩家抽 5 張
 DEFAULT_ENERGY = 3  # 每次輪到玩家能量回滿
+MAX_ACTIONS = 1000  # run() 的行動上限,防止無限戰鬥
 
 
 class BattleResult(Enum):
@@ -48,6 +49,37 @@ class Battle:
         """推進時間,回傳下一個行動者。戰鬥結束後不能再推進。"""
         self._require_ongoing()
         return self.timeline.next_actor()
+
+    # ---- 戰鬥迴圈 ----
+
+    def step(self, policy):
+        """執行「一個行動者」的完整回合,回傳該行動者(UI 可據此更新畫面)。
+        policy(battle) -> (card, target) 或 None(None = 結束回合)。"""
+        actor = self.next_actor()
+        if actor is self.player:
+            self.start_player_turn()
+            while self.result is BattleResult.ONGOING:
+                choice = policy(self)
+                if choice is None:
+                    break
+                card, target = choice
+                self.play_card(card, target)
+            # 迴圈負責收尾,UI 不會漏呼叫 end_player_turn;戰鬥已結束就不用棄牌
+            if self.result is BattleResult.ONGOING:
+                self.end_player_turn()
+        else:
+            self.enemy_act(actor)
+        return actor
+
+    def run(self, policy, max_actions: int = MAX_ACTIONS) -> BattleResult:
+        """一路跑到分出勝負。超過 max_actions 個行動仍未結束 -> RuntimeError。"""
+        actions = 0
+        while self.result is BattleResult.ONGOING:
+            if actions >= max_actions:
+                raise RuntimeError(f"超過 {max_actions} 個行動仍未分出勝負")
+            self.step(policy)
+            actions += 1
+        return self.result
 
     # ---- 玩家回合 ----
 
