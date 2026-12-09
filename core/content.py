@@ -1,0 +1,45 @@
+"""遊戲內容(卡牌、起始牌組、敵人)。MVP 2 會改成從 data/ 讀 JSON,只需改這個檔。"""
+from core.card import Card
+from core.enemy import Enemy
+
+# 卡牌資料(純 dict,與日後的 JSON 格式相同)
+CARD_DATA = {
+    "小刀":  {"name": "小刀", "cost": 0, "effects": [{"type": "damage", "value": 2}]},
+    "打擊":  {"name": "打擊", "cost": 1, "effects": [{"type": "damage", "value": 6}]},
+    "連擊":  {"name": "連擊", "cost": 1, "effects": [{"type": "damage", "value": 3},
+                                                  {"type": "damage", "value": 3},
+                                                  {"type": "damage", "value": 3}]},
+    "重擊":  {"name": "重擊", "cost": 2, "effects": [{"type": "damage", "value": 14}]},
+    "猛攻":  {"name": "猛攻", "cost": 3, "effects": [{"type": "damage", "value": 24}]},
+    "包紮":  {"name": "包紮", "cost": 1, "effects": [{"type": "heal", "value": 6, "target": "self"}]},
+    "回復":  {"name": "回復", "cost": 2, "effects": [{"type": "heal", "value": 12, "target": "self"}]},
+}
+
+# Card 是 frozen,可以安全共用
+CARDS = {name: Card.from_dict(data) for name, data in CARD_DATA.items()}
+
+# 起始牌組內容(共 10 張;「猛攻」留作之後的獎勵牌)
+STARTER_DECK = {"打擊": 4, "小刀": 2, "連擊": 1, "重擊": 1, "包紮": 1, "回復": 1}
+
+
+def make_starter_deck() -> list[Card]:
+    """每張牌都建立獨立物件(Deck 以 is 辨識手牌)。"""
+    return [Card.from_dict(CARD_DATA[name])
+            for name, count in STARTER_DECK.items()
+            for _ in range(count)]
+
+
+# 敵人招式
+SLIME_ATTACK = Card("撞擊", 0, [{"type": "damage", "value": 6}])
+GOBLIN_ATTACK = Card("匕首", 0, [{"type": "damage", "value": 4}])
+
+
+def make_slime() -> Enemy:
+    """慢而肉:速度 60,血量 30,每次 6 傷害。"""
+    return Enemy("史萊姆", 30, 60, attack=SLIME_ATTACK)
+
+
+def make_goblin() -> Enemy:
+    """快而脆:速度 110,血量 18,每次 4 傷害。
+    比玩家(速度 100)還快,會搶先出手。"""
+    return Enemy("哥布林", 18, 110, attack=GOBLIN_ATTACK)

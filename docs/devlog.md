@@ -89,3 +89,190 @@
     - `apply_card_effects(card, source, target) -> None`
       - execute all effects of the card in order
 - Add `test_entity.py` and `test_effects.py`
+
+---
+
+## 1151209
+
+- Add new file `battle.py`
+  - 3 constants
+    - `HAND_SIZE = 5`    # 規則 A(按行動抽牌):每次輪到玩家抽 5 張
+    - `DEFAULT_ENERGY = 3`    # 每次輪到玩家能量回滿
+    - `MAX_ACTIONS = 1000`    # `run()` 的行動上限,防止無限戰鬥
+  - An enum
+    - `BattleResult`    # 戰鬥結果
+      - 3 members
+        - `ONGOING = "進行中"`
+        - `WON = "勝利"`
+        - `LOST = "失敗"`
+  - A class
+    - `Battle`
+      - 8 attributes
+        - `player` : Entity    # 玩家單位
+        - `enemies` : list of Entity    # 敵人單位,以 `list(enemies)` 複製一份
+        - `deck` : Deck | None    # 只有玩家有牌組;`None` 代表不使用手牌系統
+        - `max_energy` : int    # 每回合能量上限
+        - `hand_size` : int    # 每回合抽牌數
+        - `energy` : int    # 當前能量,初始 0;能量是戰鬥規則,不放進 `Entity`
+        - `timeline` : Timeline    # 加入順序 = 平手順序:玩家先、敵人依列表順序
+        - `_removed` : set of int    # 已移出時間軸的單位 `id()`;不用 `==`,因為同名同血量的 dataclass 會被視為相等
+      - 1 property and 11 methods
+        - `__init__(player, enemies, deck=None, max_energy=DEFAULT_ENERGY, hand_size=HAND_SIZE) -> None`
+          - raise `ValueError` if `enemies` is empty
+          - raise `ValueError` if `max_energy < 0` or `hand_size < 0`
+          - add the player and all enemies to the timeline with their own `speed`
+        - `result -> BattleResult`    # `@property`:每次存取時重新計算
+          - return `LOST` if the player is dead    # 同時死亡判玩家失敗
+          - return `WON` if all enemies are dead
+          - otherwise return `ONGOING`
+        - `next_actor() -> object`
+          - raise `RuntimeError` if the battle is over
+          - return `timeline.next_actor()`
+        - `step(policy) -> object`    # 執行一個行動者的完整回合,回傳該行動者(UI 可據此更新畫面)
+          - `policy(battle) -> (card, target)` or `None`    # `None` = 結束回合
+          - get the actor from `next_actor()`
+          - if the actor is the player
+            - call `start_player_turn()`
+            - ask `policy` and call `play_card` until `policy` returns `None` or the battle is over
+            - call `end_player_turn()` if the battle is still ongoing    # 由迴圈負責收尾,UI 不會漏呼叫
+          - otherwise call `enemy_act(actor)`
+        - `run(policy, max_actions=MAX_ACTIONS) -> BattleResult`
+          - call `step(policy)` until the battle is over
+          - raise `RuntimeError` if the number of actions reaches `max_actions`
+        - `start_player_turn() -> list`
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - `energy = max_energy`
+          - draw `hand_size` cards and return them
+        - `end_player_turn() -> None`
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - discard the hand and set `energy = 0`
+        - `play_card(card, target) -> None`    # 玩家用:所有檢查都在改狀態之前完成,失敗時不扣能量
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - raise `ValueError` if the card is not in hand
+          - raise `ValueError` if `target` is dead
+          - raise `ValueError` if `card.cost > energy`
+          - subtract the cost, move the card to the discard pile, then call `use_card`
+        - `enemy_act(enemy) -> None`    # 敵人用:不花能量、不看手牌
+          - raise `RuntimeError` if the battle is over
+          - raise `ValueError` if `enemy` is not in this battle    # 以 `is` 比較
+          - raise `ValueError` if `enemy` has no `attack` card
+          - call `use_card(attack, enemy, player)`
+        - `use_card(card, source, target) -> None`    # 底層:不管手牌與能量
+          - raise `RuntimeError` if the battle is over
+          - raise `ValueError` if `source` is dead
+          - raise `ValueError` if `target` is dead
+          - call `apply_card_effects`, then `_remove_dead()`
+        - `_require_ongoing() -> None`    # 底線表示內部使用
+          - raise `RuntimeError` if `result` is not `ONGOING`
+        - `_require_deck() -> None`
+          - raise `RuntimeError` if `deck` is `None`
+        - `_remove_dead() -> None`
+          - remove every dead unit from the timeline (only once, tracked by `_removed`)
+- Add `test_battle.py`
+- Add new file `deck.py`
+  - A class
+    - `Deck`
+      - 4 attributes
+        - `_rng` : random.Random    # 由外部傳入,洗牌可重現
+        - `draw_pile` : list    # 抽牌堆,建構時洗牌
+        - `hand` : list    # 手牌
+        - `discard_pile` : list    # 棄牌堆
+      - 4 methods
+        - `draw(n) -> list`
+          - raise `ValueError` if `n < 0`
+          - draw `n` cards into hand and return the cards drawn this time
+          - if the draw pile is empty, shuffle the discard pile back into it
+          - if both piles are empty, stop early (抽到哪算哪)
+        - `play(card) -> None`
+          - move the card from hand to discard pile
+          - raise `ValueError` if the card is not in hand
+        - `discard_hand() -> None`    # 回合結束:剩下手牌全部丟棄
+        - `_find_in_hand(card) -> int`    # 底線表示內部使用
+          - return the index of the card in hand, compared with `is`    # 手牌可能有多張相同的「打擊」,只移除被點選的那一張
+          - raise `ValueError` if not found
+- Add `test_deck.py`
+- Add new file `content.py`    # 遊戲內容;MVP 2 會改成從 `data/` 讀 JSON,只需改這個檔
+  - 5 constants
+    - `CARD_DATA` : dict of dict    # 7 種卡牌的純 dict 資料,格式與日後的 JSON 相同
+      - key : str    # 卡牌名稱
+      - value : dict    # `name`、`cost`、`effects`
+    - `CARDS` : dict of `Card`    # 由 `Card.from_dict` 建立;`Card` 是 frozen,可以安全共用
+    - `STARTER_DECK` : dict    # 起始牌組內容(共 10 張):打擊 4、小刀 2、連擊 1、重擊 1、包紮 1、回復 1;「猛攻」留作之後的獎勵牌
+    - `SLIME_ATTACK` : Card    # 撞擊,6 傷害
+    - `GOBLIN_ATTACK` : Card    # 匕首,4 傷害
+  - 3 functions
+    - `make_starter_deck() -> list[Card]`
+      - create every card as an independent object    # `Deck` 以 `is` 辨識手牌,不能共用同一個物件
+    - `make_slime() -> Enemy`    # 慢而肉:速度 60,血量 30,攻擊 `SLIME_ATTACK`
+    - `make_goblin() -> Enemy`    # 快而脆:速度 110,血量 18,攻擊 `GOBLIN_ATTACK`;比玩家(速度 100)快,會搶先出手
+- Update `effects.py`    # 1151209更新
+  - A dictionary
+    - `EFFECT_HANDLERS`    # dispatch table
+      - key : str    # 效果類型
+      - value : function    # 對應的處理函式
+      - 2 entries: `"damage"` and `"heal"`    # 1151209更新:新增 `"heal"`;新增效果 = 寫一個函式 + 登記一行
+  - 5 functions    # 1151209更新:由 3 個增為 5 個
+    - `_damage(effect, source, target) -> None`
+      - call `target.take_damage` to reduce target's hp
+      - 3 parameters
+        - `effect` : dict    # 效果類型及數值
+        - `source` : object (should be an `Entity`)    # 效果來源,目前未使用
+        - `target` : object (should be an `Entity`)    # 效果目標
+    - `_heal(effect, source, target) -> None`    # 1151209更新:新增
+      - call `target.heal` to restore target's hp
+      - 3 parameters (same as `_damage`)
+    - `_resolve_target(effect, source, target) -> object`    # 1151209更新:新增;底線表示內部使用
+      - read the optional `"target"` field of the effect
+      - return `target` if the field is omitted    # 作用在出牌時選的目標
+      - return `source` if the field is `"self"`    # 作用在出牌者自己,例如包紮、回復
+      - raise `ValueError` for any other value    # 目標解析只有一份,新效果自動支援
+    - `apply_effect(effect, source, target) -> None`    # 1151209更新:執行前先解析目標
+      - get handler from `EFFECT_HANDLERS` by effect's type
+      - raise `ValueError` if handler is `None`
+      - run handler with `effect`, `source` and the target resolved by `_resolve_target`    # 1151209更新:原本直接傳入 `target`
+    - `apply_card_effects(card, source, target) -> None`
+      - execute all effects of the card in order
+      - 能量扣除、手牌移動由 `Battle` 負責    # 1151209更新:補註解,邏輯不變
+- Add new file `enemy.py`    # 敵人 = 有固定攻擊牌的 `Entity`;MVP 2 會在這裡擴充意圖與多招式
+  - A class
+    - `Enemy(Entity)` (dataclass)    # 繼承 `Entity`
+      - 1 attribute
+        - `attack` : Card | None, default to `None`    # 敵人的固定攻擊牌;繼承的 `hp` 是 `init=False` 且沒有預設值,所以子類別新增的欄位必須給預設值,否則 dataclass 會報欄位順序錯誤
+- Update `entity.py`    # 1151209更新
+  - A class
+    - `Entity` (dataclass)
+      - 4 attributes
+        - `name` : str    # 單位名稱
+        - `max_hp` : int    # 血量上限
+        - `speed` : float    # 單位速度
+        - `hp` : int    # 當前血量;`field(init=False)`,無法由建構參數傳入
+      - 3 methods and 1 property    # 1151209更新:由 2 methods 增為 3 methods
+        - `__post_init__() -> None`    # `__init__()` 之後自動呼叫
+          - raise error if `max_hp <= 0`
+          - raise error if `speed <= 0`
+          - `self.hp = self.max_hp`
+        - `is_alive -> bool`    # `@property`:每次存取時重新計算,不加括號
+          - return whether the entity is alive
+        - `take_damage(amount) -> int`
+          - raise `ValueError` if `amount < 0`
+          - `lost = min(amount, self.hp)`    # 血量不可低於 0
+          - subtract `lost` from `self.hp` and return `lost`
+        - `heal(amount) -> int`    # 1151209更新:新增,與 `take_damage` 對稱
+          - raise `ValueError` if `amount < 0`
+          - raise `ValueError` if the entity is dead    # 不做復活
+          - `restored = min(amount, self.max_hp - self.hp)`    # 血量不可超過 max_hp
+          - add `restored` to `self.hp` and return `restored`    # 回傳實際回復量
+- Add new file `policies.py`    # 自動出牌策略;`policy(battle) -> (card, target)` or `None`
+  - A function
+    - `greedy_policy(battle) -> tuple | None`
+      - `affordable` = cards in hand with `cost <= battle.energy`
+      - return `None` if there is no affordable card or no living enemy    # `None` = 結束回合
+      - `card` = the cheapest affordable card    # 同費用取手牌中最前面的
+      - `target` = the living enemy with the lowest hp    # 同血量取列表中最前面的
+      - return `(card, target)`
+- Add new file `targeting.py`    # 出牌時是否需要玩家選目標;CLI 與未來的 pygame 共用
+  - A function
+    - `needs_target(card) -> bool`
+      - return `True` if any effect of the card is not `"target": "self"`
+      - return `False` if all effects target self (如包紮) or the card has no effects
+- Add `test_deck.py`, `test_battle.py`, `test_battle_cards.py`, `test_battle_run.py`, `test_cli.py`, `test_content.py`, `test_deck.py`, `test_enemy.py`, `test_heal.py`, `test_policies.py` and `test_targeting.py`
