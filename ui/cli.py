@@ -1,0 +1,113 @@
+"""文字介面。print / input 只出現在這裡,core/ 完全不碰。"""
+import random
+
+from core.battle import Battle, BattleResult
+from core.content import make_goblin, make_slime, make_starter_deck
+from core.deck import Deck
+from core.entity import Entity
+from core.targeting import needs_target
+
+EFFECT_LABELS = {"damage": "傷害", "heal": "回復"}
+
+
+def format_status(battle) -> str:
+    """單行狀態。注意:這裡只是列出存活單位,不代表行動順序(預覽順序留到 MVP 2)。"""
+    units = [battle.player] + [e for e in battle.enemies if e.is_alive]
+    line = " ── ".join(f"{u.name}({u.hp}/{u.max_hp})" for u in units)
+    return f"時間 {battle.timeline.now:.0f} | {line}"
+
+
+def format_card(card) -> str:
+    parts = []
+    for effect in card.effects:
+        label = EFFECT_LABELS.get(effect["type"], effect["type"])
+        suffix = "(自己)" if effect.get("target") == "self" else ""
+        parts.append(f"{label}{effect['value']}{suffix}")
+    return f"{card.name}(費{card.cost}):{' '.join(parts)}"
+
+
+def _choose_target(battle, card, input_fn, print_fn):
+    """回傳目標;玩家取消回傳 None。不需要選或只剩一隻敵人時自動決定。"""
+    alive = [e for e in battle.enemies if e.is_alive]
+    # 不需要選目標的牌(如包紮),play_card 仍要一個存活敵人當參數,效果會自己忽略它
+    if not needs_target(card) or len(alive) == 1:
+        return alive[0]
+    while True:
+        for i, e in enumerate(alive, 1):
+            print_fn(f"  {i}. {e.name}({e.hp}/{e.max_hp})")
+        print_fn("  0. 取消")
+        raw = input_fn("選擇目標編號:").strip()
+        if raw == "0":
+            return None
+        if raw.isdigit() and 1 <= int(raw) <= len(alive):
+            return alive[int(raw) - 1]
+        print_fn("無效的編號")
+
+
+def _has_playable_card(battle) -> bool:
+    """手牌中是否還有能量足夠打出的牌。"""
+    return any(card.cost <= battle.energy for card in battle.deck.hand)
+
+
+def _confirm_end_turn(input_fn) -> bool:
+    """只有明確輸入 y / yes 才算確認,其他輸入一律當作「不結束」(較安全的預設)。"""
+    raw = input_fn("還有能量可以出牌,確定要結束回合嗎?(y/n):").strip().lower()
+    return raw in ("y", "yes")
+
+
+def make_human_policy(input_fn=input, print_fn=print):
+    """回傳一個 policy(battle) -> (card, target) 或 None,介面與 greedy_policy 相同。"""
+    def policy(battle):
+        while True:
+            print_fn("")
+            print_fn(format_status(battle))
+            print_fn(f"能量 {battle.energy}/{battle.max_energy}")
+            hand = battle.deck.hand
+            for i, card in enumerate(hand, 1):
+                print_fn(f"  {i}. {format_card(card)}")
+            print_fn("  0. 結束回合")
+            raw = input_fn("選擇手牌編號:").strip()
+            if not raw.isdigit():
+                print_fn("請輸入數字")
+                continue
+            n = int(raw)
+            if n == 0:
+                # 還有牌打得起卻要結束 -> 再確認一次;沒有牌可打就直接結束
+                if _has_playable_card(battle) and not _confirm_end_turn(input_fn):
+                    continue
+                return None
+            if not 1 <= n <= len(hand):
+                print_fn("無效的編號")
+                continue
+            card = hand[n - 1]
+            if card.cost > battle.energy:
+                print_fn("能量不足")
+                continue
+            target = _choose_target(battle, card, input_fn, print_fn)
+            if target is None:
+                continue   # 取消,回到選牌
+            return card, target
+    return policy
+
+
+def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
+    """玩一場。seed=None 為隨機;給固定數字可重現同一副洗牌(除錯用)。"""
+    rng = random.Random(seed)
+    player = Entity("你", 80, 100)
+    battle = Battle(player, [make_slime(), make_goblin()],
+                    deck=Deck(make_starter_deck(), rng))
+    policy = make_human_policy(input_fn, print_fn)
+
+    while battle.result is BattleResult.ONGOING:
+        hp_before = player.hp
+        actor = battle.step(policy)
+        if actor is player:
+            print_fn("—— 你的回合結束 ——")
+        else:
+            print_fn("")   # 敵人行動前空一行,與上一段輸出分開
+            print_fn(f"{actor.name} 攻擊了你,損失 {hp_before - player.hp} 血")
+
+    print_fn("")
+    print_fn(format_status(battle))
+    print_fn(f"戰鬥結果:{battle.result.value}")
+    return battle.result
