@@ -151,7 +151,7 @@ class Battle:
             raise ValueError("已死亡的單位不能出牌")
         if not target.is_alive:
             raise ValueError("目標已死亡")
-        apply_card_effects(card, source, target)
+        apply_card_effects(card, source, target, self)   # 傳入 self:delay 等效果要操作行動條
         self._remove_dead()
 
     def _require_ongoing(self) -> None:

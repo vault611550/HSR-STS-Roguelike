@@ -1,28 +1,48 @@
-"""行動條(純邏輯):決定誰下一個行動。core/ 內不得有 print / input。"""
-from dataclasses import dataclass
+"""行動條(純邏輯):決定誰下一個行動。core/ 內不得有 print / input。
 
-BASE_DISTANCE = 10000  # 行動距離 = 10000 / speed(與 HSR 一致)
+所有行動值都用 Fraction 計算,避免 10000/70 這類除不盡的數造成浮點誤差,
+讓「平手 = 加入順序」的規則永遠精確成立。"""
+from dataclasses import dataclass
+from fractions import Fraction
+
+BASE_DISTANCE = 10000    # 行動距離 = 10000 / speed(與 HSR 一致)
+MAX_DELAY_PERCENT = 100  # Timeline 層的絕對上限;依對象分開的上限在 effects.py
+
+
+def _to_fraction(x) -> Fraction:
+    """int / float / Fraction -> Fraction。float 先轉字串,0.1 就是 1/10,不是二進位近似值。"""
+    if isinstance(x, Fraction):
+        return x
+    if isinstance(x, float):
+        return Fraction(str(x))
+    return Fraction(x)
+
+
+def _full_distance(speed: Fraction) -> Fraction:
+    """該單位完整的行動距離。"""
+    return Fraction(BASE_DISTANCE) / speed
 
 
 @dataclass
 class _Entry:
-    entity: object      # 任何物件皆可,Timeline 不依賴 Entity 類別
-    speed: float
-    remaining: float    # 距離下次行動還剩多少「行動值」
+    entity: object        # 任何物件皆可,Timeline 不依賴 Entity 類別
+    speed: Fraction
+    remaining: Fraction   # 距離下次行動還剩多少「行動值」
 
 
 class Timeline:
     def __init__(self) -> None:
         self._entries: list[_Entry] = []   # 依加入順序排列,用來決定平手時誰先
-        self.now: float = 0.0              # 戰鬥已經過的時間
+        self.now: Fraction = Fraction(0)   # 戰鬥已經過的時間
 
-    def add(self, entity, speed: float) -> None:
+    def add(self, entity, speed) -> None:
         """加入單位,第一次行動前的距離 = 10000 / speed。"""
+        speed = _to_fraction(speed)
         if speed <= 0:
             raise ValueError("speed 必須大於 0")
         if self._find(entity) is not None:
             raise ValueError("該單位已在時間軸上")
-        self._entries.append(_Entry(entity, speed, BASE_DISTANCE / speed))
+        self._entries.append(_Entry(entity, speed, _full_distance(speed)))
 
     def remove(self, entity) -> None:
         """移除單位(例如敵人死亡)。"""
@@ -30,6 +50,17 @@ class Timeline:
         if entry is None:
             raise ValueError("該單位不在時間軸上")
         self._entries.remove(entry)
+
+    def delay(self, entity, percent) -> None:
+        """推條:讓單位更晚行動。延後量 = 該單位「完整行動距離」的 percent%。
+        percent 必須 0 < percent <= 100(拉條 / 負值之後再做)。"""
+        pct = _to_fraction(percent)
+        if not 0 < pct <= MAX_DELAY_PERCENT:
+            raise ValueError(f"percent 必須在 0 到 {MAX_DELAY_PERCENT} 之間(不含 0)")
+        entry = self._find(entity)
+        if entry is None:
+            raise ValueError("該單位不在時間軸上")
+        entry.remaining += _full_distance(entry.speed) * pct / 100
 
     def next_actor(self):
         """推進時間到下一個行動者,回傳該單位,並重設其行動距離。"""
@@ -65,7 +96,7 @@ class Timeline:
         elapsed = actor.remaining
         for e in entries:
             e.remaining -= elapsed
-        actor.remaining = BASE_DISTANCE / actor.speed
+        actor.remaining = _full_distance(actor.speed)
         return actor, elapsed
 
     def _find(self, entity):
