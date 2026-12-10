@@ -2,13 +2,16 @@ import random
 from core.battle import Battle, BattleResult
 from core.content import CARDS, make_goblin, make_slime, make_starter_deck
 from core.deck import Deck
+from core.effects import EFFECT_HANDLERS
 from core.entity import Entity
 from core.policies import greedy_policy
 
 
 def test_enough_card_variety():
     assert len(CARDS) >= 7
-    assert {e["type"] for c in CARDS.values() for e in c.effects} == {"damage", "heal"}
+    used = {e["type"] for c in CARDS.values() for e in c.effects}
+    assert {"damage", "heal"} <= used            # 至少有攻擊與治療
+    assert used <= set(EFFECT_HANDLERS)          # 卡牌用到的效果一定有登記 handler
 
 
 def test_starter_deck_has_10_independent_cards():

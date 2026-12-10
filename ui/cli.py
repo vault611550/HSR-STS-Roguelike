@@ -7,14 +7,15 @@ from core.deck import Deck
 from core.entity import Entity
 from core.targeting import needs_target
 
-EFFECT_LABELS = {"damage": "傷害", "heal": "回復"}
+EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後"}
+PERCENT_EFFECTS = {"delay"}   # 數值是百分比的效果,顯示時加 %
 
 
 def format_status(battle) -> str:
     """單行狀態。注意:這裡只是列出存活單位,不代表行動順序(順序見 format_order)。"""
     units = [battle.player] + [e for e in battle.enemies if e.is_alive]
     line = " ── ".join(f"{u.name}({u.hp}/{u.max_hp})" for u in units)
-    return f"時間 {battle.timeline.now:.0f} | {line}"
+    return f"時間 {float(battle.timeline.now):.0f} | {line}"
 
 
 def format_order(battle) -> str:
@@ -29,8 +30,9 @@ def format_card(card) -> str:
     parts = []
     for effect in card.effects:
         label = EFFECT_LABELS.get(effect["type"], effect["type"])
+        unit = "%" if effect["type"] in PERCENT_EFFECTS else ""
         suffix = "(自己)" if effect.get("target") == "self" else ""
-        parts.append(f"{label}{effect['value']}{suffix}")
+        parts.append(f"{label}{effect['value']}{unit}{suffix}")
     return f"{card.name}(費{card.cost}):{' '.join(parts)}"
 
 
