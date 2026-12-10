@@ -11,10 +11,18 @@ EFFECT_LABELS = {"damage": "傷害", "heal": "回復"}
 
 
 def format_status(battle) -> str:
-    """單行狀態。注意:這裡只是列出存活單位,不代表行動順序(預覽順序留到 MVP 2)。"""
+    """單行狀態。注意:這裡只是列出存活單位,不代表行動順序(順序見 format_order)。"""
     units = [battle.player] + [e for e in battle.enemies if e.is_alive]
     line = " ── ".join(f"{u.name}({u.hp}/{u.max_hp})" for u in units)
     return f"時間 {battle.timeline.now:.0f} | {line}"
+
+
+def format_order(battle) -> str:
+    """接下來的行動順序(只顯示名字;之後若要顯示時間,從 preview_order 的結果取)。"""
+    order = battle.preview_order()
+    if not order:
+        return "接下來:(無)"
+    return "接下來:" + " → ".join(unit.name for _, unit in order)
 
 
 def format_card(card) -> str:
@@ -61,6 +69,7 @@ def make_human_policy(input_fn=input, print_fn=print):
         while True:
             print_fn("")
             print_fn(format_status(battle))
+            print_fn(format_order(battle))
             print_fn(f"能量 {battle.energy}/{battle.max_energy}")
             hand = battle.deck.hand
             for i, card in enumerate(hand, 1):

@@ -7,6 +7,8 @@ from core.timeline import Timeline
 HAND_SIZE = 5       # 規則 A:每次輪到玩家抽 5 張
 DEFAULT_ENERGY = 3  # 每次輪到玩家能量回滿
 MAX_ACTIONS = 1000  # run() 的行動上限,防止無限戰鬥
+PREVIEW_MIN = 5     # 行動順序預覽:至少顯示幾次行動
+PREVIEW_LIMIT = 10  # 行動順序預覽:最多顯示幾次(避免一行過長)
 
 
 class BattleResult(Enum):
@@ -49,6 +51,21 @@ class Battle:
         """推進時間,回傳下一個行動者。戰鬥結束後不能再推進。"""
         self._require_ongoing()
         return self.timeline.next_actor()
+
+    def preview_order(self, min_count: int = PREVIEW_MIN,
+                      limit: int = PREVIEW_LIMIT) -> list:
+        """預覽接下來的行動,回傳 [(預計時間, 單位), ...],不改變戰鬥狀態。
+        規則:顯示到「下一次玩家行動」為止(含玩家),但至少 min_count 次;
+        最多 limit 次(玩家太久才行動時截斷)。戰鬥結束回傳空清單。"""
+        if min_count < 0 or limit < min_count:
+            raise ValueError("需要 0 <= min_count <= limit")
+        if self.result is not BattleResult.ONGOING:
+            return []
+        upcoming = self.timeline.peek_order(limit)
+        for i, (_, unit) in enumerate(upcoming):
+            if unit is self.player:
+                return upcoming[:max(min_count, i + 1)]
+        return upcoming   # limit 次內玩家都沒行動 -> 全部顯示(已被 limit 截斷)
 
     # ---- 戰鬥迴圈 ----
 
