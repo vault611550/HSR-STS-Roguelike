@@ -494,3 +494,367 @@
       - run `battle.step(policy)` until the battle is over, print the result
 - Add `test_timeline_peek.py`, `test_battle_preview.py`, `test_cli_order.py`, `test_timeline_delay.py`, `test_delay_effect.py`, `test_content_delay.py` and `test_content.py`
  
+
+---
+
+## 1151214
+
+- Update `timeline.py`    # 1151214更新:新增拉條 `advance`
+  - 3 constants    # 1151214更新:由 2 個增為 3 個
+    - `BASE_DISTANCE = 10000`    # 行動條總距離;下次行動所需行動值 = `BASE_DISTANCE / speed`
+    - `MAX_DELAY_PERCENT = 100`    # Timeline 層的絕對上限,依對象分開的上限在 `effects.py`
+    - `MAX_ADVANCE_PERCENT = 100`    # 1151214更新:新增;拉條在 Timeline 層的絕對上限,與 delay 對稱
+  - 2 functions
+    - `_to_fraction(x) -> Fraction`    # 底線表示內部使用
+      - return `x` if it is already a `Fraction`
+      - convert a `float` with `Fraction(str(x))`    # `0.1` 就是 1/10,不是二進位近似值
+      - otherwise `Fraction(x)`
+    - `_full_distance(speed) -> Fraction`
+      - return `BASE_DISTANCE / speed`    # 該單位完整的行動距離
+  - Two classes
+    - `_Entry` (dataclass)
+      - 3 attributes
+        - `entity` : object    # 可為任意型別
+        - `speed` : Fraction    # 單位速度
+        - `remaining` : Fraction    # 距離下次行動還需多少行動值
+    - `Timeline`
+      - 2 attributes
+        - `_entries` : list of `_Entry`, default to empty list    # 依加入順序排列,用於決定平手
+        - `now` : Fraction    # 戰鬥已經過的時間
+      - 8 methods    # 1151214更新:由 7 個增為 8 個
+        - `add(entity, speed) -> None`
+          - convert `speed` with `_to_fraction`
+          - raise `ValueError` if `speed <= 0`
+          - raise `ValueError` if entity already exists
+          - append a new `_Entry`, `remaining = _full_distance(speed)`
+        - `remove(entity) -> None`
+          - raise `ValueError` if entity does not exist
+          - remove its `_Entry` from `self._entries`
+        - `delay(entity, percent) -> None`    # 推條
+          - convert `percent` with `_to_fraction`
+          - raise `ValueError` if `percent` is not in `0 < percent <= MAX_DELAY_PERCENT`
+          - raise `ValueError` if entity does not exist
+          - `remaining += _full_distance(speed) * percent / 100`    # 以完整行動距離為基準,不受目前進度影響
+        - `advance(entity, percent) -> None`    # 1151214更新:新增;拉條,與 `delay` 對稱;不是下面的 `_advance`
+          - convert `percent` with `_to_fraction`
+          - raise `ValueError` if `percent` is not in `0 < percent <= MAX_ADVANCE_PERCENT`
+          - raise `ValueError` if entity does not exist
+          - `remaining = max(0, remaining - _full_distance(speed) * percent / 100)`    # 下限夾在 0:立刻可行動,不會變負數、時間不會倒退
+        - `next_actor() -> object`
+          - raise `IndexError` if the timeline is empty
+          - `actor, elapsed = _advance(self._entries)`
+          - add `elapsed` to `self.now` and return `actor.entity`
+        - `peek_order(n) -> list`    # 預覽接下來 n 次行動,回傳 `[(預計時間, 單位), ...]`
+          - raise `ValueError` if `n < 0`
+          - raise `IndexError` if `n > 0` and the timeline is empty
+          - copy every `_Entry` and simulate `n` times with `_advance`    # 在副本上模擬,不改變 Timeline 的任何狀態
+          - 與 `next_actor` 共用 `_advance`,保證預覽與實際一致
+        - `_advance(entries) -> tuple`    # `@staticmethod`,底線表示內部使用
+          - `actor` = the entry with the min remaining value (平手取先加入者)
+          - `elapsed = actor.remaining`
+          - subtract `elapsed` from all entries
+          - reset `actor.remaining` to `_full_distance(actor.speed)`
+          - return `(actor, elapsed)`    # 會直接修改傳入的 `entries`
+        - `_find(entity) -> _Entry | None`    # 底線表示內部使用
+          - return the entry whose entity `is` the target, otherwise `None`
+- Add new file `statuses.py`    # 狀態效果規則(純邏輯);狀態資料存在 `Entity.statuses`,這裡只放「規則」
+  - 4 constants
+    - `POISON = "poison"`    # 中毒:行動開始時受「層數」點傷害,層數 -1
+    - `VULNERABLE = "vulnerable"`    # 易傷:受到的傷害 x1.5,行動結束時層數 -1
+    - `WEAK = "weak"`    # 虛弱:造成的傷害 x0.75,行動結束時層數 -1
+    - `KNOWN_STATUSES = (POISON, VULNERABLE, WEAK)`    # 供 `effects.py` 驗證狀態名稱
+  - 3 functions
+    - `modify_damage(amount, source, target) -> int`    # 依雙方狀態修正傷害,每一步各自無條件捨去
+      - if `source` has `WEAK`, `amount = amount * 3 // 4`    # 先算攻擊者的虛弱
+      - if `target` has `VULNERABLE`, `amount = amount * 3 // 2`    # 再算目標的易傷
+      - return `amount`
+    - `start_of_action(unit) -> int`    # 單位行動開始時結算
+      - return `0` if `unit` has no `POISON`
+      - `lost = unit.take_damage(stacks)`, then `unit.reduce_status(POISON)`
+      - return `lost`    # 回傳中毒實際損失的血量;中毒是直接扣血,不經過 `modify_damage`(不受易傷、虛弱影響)
+    - `end_of_action(unit) -> None`    # 單位行動結束時結算
+      - `reduce_status` of `VULNERABLE` and `WEAK` by 1
+- Update `entity.py`    # 1151214更新:新增狀態欄位與三個狀態方法
+  - A class
+    - `Entity` (dataclass)
+      - 5 attributes    # 1151214更新:由 4 個增為 5 個
+        - `name` : str    # 單位名稱
+        - `max_hp` : int    # 血量上限
+        - `speed` : float    # 單位速度
+        - `hp` : int    # 當前血量;`field(init=False)`,無法由建構參數傳入
+        - `statuses` : dict of str to int    # 1151214更新:新增;狀態名 -> 層數,`field(default_factory=dict, init=False)`;層數歸零就從字典移除
+      - 6 methods and 1 property    # 1151214更新:由 3 methods 增為 6 methods
+        - `__post_init__() -> None`    # `__init__()` 之後自動呼叫
+          - raise error if `max_hp <= 0`
+          - raise error if `speed <= 0`
+          - `self.hp = self.max_hp`
+        - `is_alive -> bool`    # `@property`:每次存取時重新計算,不加括號
+          - return whether the entity is alive
+        - `take_damage(amount) -> int`
+          - raise `ValueError` if `amount < 0`
+          - `lost = min(amount, self.hp)`    # 血量不可低於 0
+          - subtract `lost` from `self.hp` and return `lost`
+        - `heal(amount) -> int`    # 與 `take_damage` 對稱
+          - raise `ValueError` if `amount < 0`
+          - raise `ValueError` if the entity is dead    # 不做復活
+          - `restored = min(amount, self.max_hp - self.hp)`    # 血量不可超過 max_hp
+          - add `restored` to `self.hp` and return `restored`    # 回傳實際回復量
+        - `get_status(name) -> int`    # 1151214更新:新增
+          - return the stacks of `name`, or `0` if absent
+        - `add_status(name, amount) -> None`    # 1151214更新:新增
+          - raise `ValueError` if `amount <= 0`
+          - add `amount` to the stacks of `name`    # 已有就相加
+        - `reduce_status(name, amount=1) -> None`    # 1151214更新:新增
+          - do nothing if `name` is not in `statuses`
+          - subtract `amount`; delete the key if the stacks reach 0 or below    # 歸零就移除
+- Update `enemy.py`    # 1151214更新:招式循環與意圖;敵人 = 有招式循環的 `Entity`,意圖 = 下一個要用的招式
+  - A class
+    - `Enemy(Entity)` (dataclass)    # 繼承 `Entity`
+      - 3 attributes    # 1151214更新:由 1 個增為 3 個;子類別新增的欄位都必須給預設值(繼承的 `hp` 是 `init=False` 且沒有預設值)
+        - `attack` : Card | None, default to `None`    # 單招敵人的簡便寫法
+        - `moves` : list of Card, default to empty list    # 1151214更新:新增;招式清單,依序循環
+        - `_move_index` : int, default to `0`    # 1151214更新:新增;`field(init=False, repr=False)`,目前招式的索引
+      - 1 property and 2 methods
+        - `__post_init__() -> None`    # 1151214更新:新增
+          - call `super().__post_init__()`
+          - copy `moves` with `list(moves)`
+          - if `moves` is empty and `attack` is not `None`, `moves = [attack]`    # 只給 attack 等同只有一招的循環,舊寫法不用改
+        - `intent -> Card | None`    # 1151214更新:新增;`@property`
+          - return `None` if there are no moves
+          - return `moves[_move_index % len(moves)]`    # 下一次行動會用的招式
+        - `advance_move() -> None`    # 1151214更新:新增
+          - do nothing if there are no moves
+          - `_move_index = (_move_index + 1) % len(moves)`    # 行動完畢後前進到下一招(循環)
+- Update `effects.py`    # 1151214更新:新增 `status`、`advance` 效果;`damage` 套用狀態修正
+  - 3 constants    # 1151214更新:由 2 個增為 3 個
+    - `SELF_DELAY_MAX = 100`    # 自己延後(出強牌的時間成本)
+    - `OTHER_DELAY_MAX = 50`    # 推條別人(避免把敵人鎖死)
+    - `SELF_ADVANCE_MAX = 50`    # 1151214更新:新增;拉條上限(目前只能拉自己),比推條保守,之後可評估放寬到 100
+  - A dictionary
+    - `EFFECT_HANDLERS`    # dispatch table
+      - key : str    # 效果類型
+      - value : function    # 對應的處理函式
+      - 5 entries: `"damage"`, `"heal"`, `"status"`, `"delay"` and `"advance"`    # 1151214更新:新增 `"status"`、`"advance"`
+  - 8 functions    # 1151214更新:由 6 個增為 8 個
+    - `_damage(effect, source, target, battle) -> None`    # 1151214更新:改傳 `modify_damage(value, source, target)` 的結果
+      - call `target.take_damage` with the damage modified by statuses    # 虛弱、易傷在此生效
+      - 4 parameters
+        - `effect` : dict    # 效果類型及數值
+        - `source` : object (should be an `Entity`)    # 效果來源;1151214更新:虛弱判斷會用到
+        - `target` : object (should be an `Entity`)    # 效果目標
+        - `battle` : Battle | None    # 只有操作行動條的效果才會用到
+    - `_heal(effect, source, target, battle) -> None`
+      - call `target.heal` to restore target's hp
+      - 4 parameters (same as `_damage`)
+    - `_status(effect, source, target, battle) -> None`    # 1151214更新:新增;施加狀態
+      - raise `ValueError` if `effect["name"]` is not in `KNOWN_STATUSES`
+      - raise `ValueError` if `value <= 0`
+      - call `target.add_status(name, value)`    # 層數與既有的相加
+      - 4 parameters (same as `_damage`)
+    - `_delay(effect, source, target, battle) -> None`    # 推條
+      - raise `ValueError` if `battle` is `None`    # 要操作行動條
+      - `limit = SELF_DELAY_MAX` if `target is source`, otherwise `OTHER_DELAY_MAX`    # 作用在自己與別人的上限不同
+      - raise `ValueError` if `value` is not in `0 < value <= limit`
+      - call `battle.timeline.delay(target, value)`
+      - 4 parameters (same as `_damage`)
+    - `_advance(effect, source, target, battle) -> None`    # 1151214更新:新增;拉條
+      - raise `ValueError` if `battle` is `None`    # 要操作行動條
+      - raise `ValueError` if `target is not source`    # 目前沒有隊友,只允許作用在自己(要加 `"target": "self"`)
+      - raise `ValueError` if `value` is not in `0 < value <= SELF_ADVANCE_MAX`
+      - call `battle.timeline.advance(target, value)`
+      - 4 parameters (same as `_damage`)
+    - `_resolve_target(effect, source, target) -> object`    # 底線表示內部使用
+      - read the optional `"target"` field of the effect
+      - return `target` if the field is omitted    # 作用在出牌時選的目標
+      - return `source` if the field is `"self"`    # 作用在出牌者自己,例如包紮、回復、重擊的延後、疾走
+      - raise `ValueError` for any other value    # 目標解析只有一份,新效果自動支援
+    - `apply_effect(effect, source, target, battle=None) -> None`
+      - get handler from `EFFECT_HANDLERS` by effect's type
+      - raise `ValueError` if handler is `None`
+      - run handler with `effect`, `source`, the target resolved by `_resolve_target` and `battle`
+    - `apply_card_effects(card, source, target, battle=None) -> None`
+      - execute all effects of the card in order
+      - 能量扣除、手牌移動由 `Battle` 負責
+      - `battle` 只有操作行動條的效果(如 delay、advance)才需要    # 1151214更新:補上 advance
+- Update `battle.py`    # 1151214更新:拉條每回合一次限制、`can_play`、敵人意圖、行動開始/結束的狀態結算
+  - 5 constants
+    - `HAND_SIZE = 5`    # 規則 A(按行動抽牌):每次輪到玩家抽 5 張
+    - `DEFAULT_ENERGY = 3`    # 每次輪到玩家能量回滿
+    - `MAX_ACTIONS = 1000`    # `run()` 的行動上限,防止無限戰鬥
+    - `PREVIEW_MIN = 5`    # 行動順序預覽至少顯示幾次行動
+    - `PREVIEW_LIMIT = 10`    # 行動順序預覽最多顯示幾次(避免一行過長)
+  - A function    # 1151214更新:新增
+    - `_has_advance(card) -> bool`    # 底線表示內部使用
+      - return `True` if any effect of the card has type `"advance"`    # 這張牌受「每回合一次」拉條限制
+  - An enum
+    - `BattleResult`    # 戰鬥結果
+      - 3 members
+        - `ONGOING = "進行中"`
+        - `WON = "勝利"`
+        - `LOST = "失敗"`
+  - A class
+    - `Battle`
+      - 10 attributes    # 1151214更新:由 8 個增為 10 個
+        - `player` : Entity    # 玩家單位
+        - `enemies` : list of Entity    # 敵人單位,以 `list(enemies)` 複製一份
+        - `deck` : Deck | None    # 只有玩家有牌組;`None` 代表不使用手牌系統
+        - `max_energy` : int    # 每回合能量上限
+        - `hand_size` : int    # 每回合抽牌數
+        - `energy` : int    # 當前能量,初始 0;能量是戰鬥規則,不放進 `Entity`
+        - `_advance_used` : bool    # 1151214更新:新增;本回合是否已用過拉條(防連續行動)
+        - `last_poison_loss` : int    # 1151214更新:新增;最近一次 `step` 開始時,行動者因中毒損失的血量(給 UI 顯示)
+        - `timeline` : Timeline    # 加入順序 = 平手順序:玩家先、敵人依列表順序
+        - `_removed` : set of int    # 已移出時間軸的單位 `id()`;不用 `==`,因為同名同血量的 dataclass 會被視為相等
+      - 1 property and 15 methods    # 1151214更新:新增 `_start_of_action`、`can_play`
+        - `__init__(player, enemies, deck=None, max_energy=DEFAULT_ENERGY, hand_size=HAND_SIZE) -> None`
+          - raise `ValueError` if `enemies` is empty
+          - raise `ValueError` if `max_energy < 0` or `hand_size < 0`
+          - add the player and all enemies to the timeline with their own `speed`
+        - `result -> BattleResult`    # `@property`:每次存取時重新計算
+          - return `LOST` if the player is dead    # 同時死亡判玩家失敗
+          - return `WON` if all enemies are dead
+          - otherwise return `ONGOING`
+        - `next_actor() -> object`
+          - raise `RuntimeError` if the battle is over
+          - return `timeline.next_actor()`
+        - `preview_order(min_count=PREVIEW_MIN, limit=PREVIEW_LIMIT) -> list`    # 回傳 `[(預計時間, 單位), ...]`,不改變戰鬥狀態
+          - raise `ValueError` unless `0 <= min_count <= limit`
+          - return `[]` if the battle is over
+          - `upcoming = timeline.peek_order(limit)`
+          - return `upcoming` up to the next player action (含玩家),but at least `min_count` entries    # 讓玩家看到下次輪到自己前的所有行動
+          - return all of `upcoming` if the player does not act within `limit` actions    # 已被 `limit` 截斷
+        - `step(policy) -> object`    # 1151214更新:加入行動開始/結束的狀態結算;執行一個行動者的完整回合,回傳該行動者(UI 可據此更新畫面)
+          - `policy(battle) -> (card, target)` or `None`    # `None` = 結束回合
+          - get the actor from `next_actor()`
+          - `last_poison_loss = _start_of_action(actor)`    # 1151214更新:新增;行動開始先結算中毒
+          - return `actor` if the battle is over or the actor is dead    # 1151214更新:新增;死於中毒就不行動
+          - if the actor is the player
+            - call `start_player_turn()`
+            - ask `policy` and call `play_card` until `policy` returns `None` or the battle is over
+            - call `end_player_turn()` if the battle is still ongoing    # 由迴圈負責收尾,UI 不會漏呼叫
+          - otherwise call `enemy_act(actor)`
+          - call `end_of_action(actor)` if the battle is still ongoing    # 1151214更新:新增;行動結束結算易傷、虛弱
+        - `run(policy, max_actions=MAX_ACTIONS) -> BattleResult`
+          - call `step(policy)` until the battle is over
+          - raise `RuntimeError` if the number of actions reaches `max_actions`
+        - `_start_of_action(actor) -> int`    # 1151214更新:新增;底線表示內部使用
+          - `lost = start_of_action(actor)`
+          - call `_remove_dead()`    # 有人因中毒死亡就移出時間軸
+          - return `lost`
+        - `start_player_turn() -> list`    # 1151214更新:多重設拉條額度
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - `energy = max_energy`
+          - `_advance_used = False`    # 1151214更新:新增
+          - draw `hand_size` cards and return them
+        - `end_player_turn() -> None`
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - discard the hand and set `energy = 0`
+        - `can_play(card) -> bool`    # 1151214更新:新增;CLI 與自動策略共用,避免選了不合法的牌;目標是否存活由呼叫端選擇
+          - return `False` if there is no deck or the battle is over
+          - return `False` if the card is not in hand
+          - return `False` if `card.cost > energy`
+          - return `False` if the card has an advance effect and `_advance_used` is `True`    # 每回合限用一次拉條
+          - otherwise return `True`
+        - `play_card(card, target) -> None`    # 玩家用:所有檢查都在改狀態之前完成,失敗時不扣能量
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - raise `ValueError` if the card is not in hand
+          - raise `ValueError` if `target` is dead
+          - raise `ValueError` if `card.cost > energy`
+          - raise `ValueError` if the card has an advance effect and `_advance_used` is `True`    # 1151214更新:新增
+          - subtract the cost, move the card to the discard pile, then call `use_card`
+          - set `_advance_used = True` if the card has an advance effect    # 1151214更新:新增;效果執行成功後才記錄
+        - `enemy_act(enemy) -> None`    # 1151214更新:改用意圖(下一招);敵人用:不花能量、不看手牌
+          - raise `RuntimeError` if the battle is over
+          - raise `ValueError` if `enemy` is not in this battle    # 以 `is` 比較
+          - `move = enemy.intent`; raise `ValueError` if `move` is `None`    # 1151214更新:原本讀 `attack`
+          - call `use_card(move, enemy, player)`
+          - call `enemy.advance_move()`    # 1151214更新:新增;執行成功才前進,預告與實際永遠一致
+        - `use_card(card, source, target) -> None`    # 底層:不管手牌與能量
+          - raise `RuntimeError` if the battle is over
+          - raise `ValueError` if `source` is dead
+          - raise `ValueError` if `target` is dead
+          - call `apply_card_effects(card, source, target, self)`, then `_remove_dead()`    # 傳入 `self`,delay / advance 要操作行動條
+        - `_require_ongoing() -> None`    # 底線表示內部使用
+          - raise `RuntimeError` if `result` is not `ONGOING`
+        - `_require_deck() -> None`
+          - raise `RuntimeError` if `deck` is `None`
+        - `_remove_dead() -> None`
+          - remove every dead unit from the timeline (only once, tracked by `_removed`)
+- Update `policies.py`    # 1151214更新:改用 `can_play` 判斷,自動策略也遵守拉條限制
+  - A function
+    - `greedy_policy(battle) -> tuple | None`
+      - `affordable` = cards in hand with `battle.can_play(card)`    # 1151214更新:原本是 `cost <= battle.energy`
+      - return `None` if there is no affordable card or no living enemy    # `None` = 結束回合
+      - `card` = the cheapest affordable card    # 同費用取手牌中最前面的
+      - `target` = the living enemy with the lowest hp    # 同血量取列表中最前面的
+      - return `(card, target)`
+- Update `content.py`    # 1151214更新:新增 4 張卡、2 種招式、狼;哥布林改為招式循環;起始牌組調整
+  - 8 constants    # 1151214更新:由 5 個增為 8 個
+    - `CARD_DATA` : dict of dict    # 11 種卡牌的純 dict 資料,格式與日後的 JSON 相同    # 1151214更新:由 7 種增為 11 種
+      - key : str    # 卡牌名稱
+      - value : dict    # `name`、`cost`、`effects`
+      - `"重擊"` effects : `damage 14` and `delay 30` with `"target": "self"`    # 高傷害,但自己的下次行動延後 30%(時間成本)
+      - `"疾走"` effects : `advance 30` with `"target": "self"`, cost 1    # 1151214更新:新增;純戰術牌,自己的下次行動提前 30%,每回合限用一次拉條;不在起始牌組
+      - `"淬毒"` effects : `status poison 4`, cost 1    # 1151214更新:新增;對目標施加中毒 4(行動開始時受 4、3、2、1 點傷害)
+      - `"破甲"` effects : `status vulnerable 2`, cost 1    # 1151214更新:新增;目標行動 2 次內,受到的傷害 x1.5
+      - `"震懾"` effects : `status weak 2`, cost 1    # 1151214更新:新增;目標行動 2 次內,造成的傷害 x0.75
+    - `CARDS` : dict of `Card`    # 由 `Card.from_dict` 建立;`Card` 是 frozen,可以安全共用
+    - `STARTER_DECK` : dict    # 起始牌組內容(共 10 張):打擊 2、小刀 1、連擊 1、重擊 1、包紮 1、回復 1、淬毒 1、破甲 1、震懾 1    # 1151214更新:測試新卡時先放進起始牌組並拿掉重複的舊卡(打擊、小刀);「猛攻」「疾走」暫時不放
+    - `SLIME_ATTACK` : Card    # 撞擊,6 傷害
+    - `GOBLIN_ATTACK` : Card    # 匕首,4 傷害
+    - `GOBLIN_INTIMIDATE` : Card    # 1151214更新:新增;威嚇,對玩家施加虛弱 2(沒有 `"target"` 欄位 = 作用在被攻擊的對象)
+    - `WOLF_BITE` : Card    # 1151214更新:新增;咬,5 傷害
+    - `WOLF_HOWL` : Card    # 1151214更新:新增;嚎叫,玩家下次行動延後 20%(屬於「推條別人」,上限 50%)
+  - 4 functions    # 1151214更新:由 3 個增為 4 個
+    - `make_starter_deck() -> list[Card]`
+      - create every card as an independent object    # `Deck` 以 `is` 辨識手牌,不能共用同一個物件
+    - `make_slime() -> Enemy`    # 慢而肉:速度 60,血量 30,攻擊 `SLIME_ATTACK`
+    - `make_goblin() -> Enemy`    # 快而脆:速度 110,血量 18;比玩家(速度 100)快,會搶先出手    # 1151214更新:改用 `moves=[GOBLIN_ATTACK, GOBLIN_INTIMIDATE]`,匕首與威嚇循環
+    - `make_wolf() -> Enemy`    # 1151214更新:新增;速度 90,血量 24;招式循環 `[WOLF_BITE, WOLF_BITE, WOLF_HOWL]`
+- Update `cli.py` (in `ui/`)    # 1151214更新:顯示敵人意圖與狀態、拉條提示、行動訊息改版;`print` / `input` 只出現在這裡
+  - 3 constants    # 1151214更新:由 2 個增為 3 個
+    - `EFFECT_LABELS` : dict    # 效果類型 -> 顯示名稱:`damage` 傷害、`heal` 回復、`delay` 延後、`advance` 提前    # 1151214更新:新增 `advance`
+    - `PERCENT_EFFECTS` : set    # 數值是百分比的效果(`delay`、`advance`),顯示時加 `%`    # 1151214更新:新增 `advance`
+    - `STATUS_LABELS` : dict    # 1151214更新:新增;狀態名 -> 顯示名稱:`poison` 中毒、`vulnerable` 易傷、`weak` 虛弱;順序 = 顯示順序    # 虛弱是之後用 `sed` 補上的
+  - 14 functions    # 1151214更新:由 8 個增為 14 個
+    - `format_unit(unit) -> str`    # 1151214更新:新增
+      - format as `name(hp/max_hp)`
+      - append `[中毒3 易傷2]` style text if the unit has statuses    # 沒有狀態就和以前一樣
+    - `format_status(battle) -> str`    # 單行狀態,只列出存活單位,不代表行動順序
+      - show `now` (`float()` 轉換再顯示) and every living unit with `format_unit`    # 1151214更新:原本直接組 `name(hp/max_hp)`
+    - `format_order(battle) -> str`    # 接下來的行動順序
+      - get `battle.preview_order()`
+      - return `"接下來:(無)"` if it is empty
+      - otherwise join unit names with `→`    # 只顯示名字,時間之後有需要再從 `preview_order` 取
+    - `_format_effects(card) -> str`    # 1151214更新:新增;底線表示內部使用;由 `format_card` 拆出
+      - format each effect as label + value (+ `%` for `PERCENT_EFFECTS`) (+ `(自己)` if `"target": "self"`)
+      - use `施加` + status label for `status` effects
+    - `format_card(card) -> str`    # 1151214更新:改呼叫 `_format_effects`
+      - return `name(費cost):effects`
+    - `format_move(card) -> str`    # 1151214更新:新增;敵人招式 `招式名(效果)`,例如 `撞擊(傷害6)`;敵人不花能量,不顯示費用
+    - `format_intents(battle) -> list[str]`    # 1151214更新:新增
+      - one line per living enemy, showing its next move (`enemy.intent`) or `(無)`
+    - `format_enemy_action(actor, move, hp_lost) -> str`    # 1151214更新:新增
+      - `"{actor} 使用 {move}"`, or `"{actor} 行動"` if `move` is `None`
+      - append `,你損失 N 血` only if `hp_lost > 0`    # 取代原本固定的「攻擊了你,損失 N 血」
+    - `format_poison(unit, lost) -> str`    # 1151214更新:新增
+      - `"{unit} 中毒,損失 N 血"`; append `,倒下了` if the unit is dead
+    - `_choose_target(battle, card, input_fn, print_fn) -> Entity | None`    # 底線表示內部使用
+      - return the only living enemy if the card does not need a target or only one enemy is alive
+      - otherwise ask the player to pick (list with `format_unit`), return `None` if cancelled    # 1151214更新:選單改用 `format_unit`
+    - `_has_playable_card(battle) -> bool`
+      - return whether any card in hand satisfies `battle.can_play`    # 1151214更新:原本只比較能量,現在含拉條限制
+    - `_confirm_end_turn(input_fn) -> bool`    # 只有明確輸入 `y` / `yes` 才算確認
+    - `make_human_policy(input_fn=input, print_fn=print) -> function`    # 回傳的 policy 介面與 `greedy_policy` 相同
+      - print status, order and enemy intents (1151214更新:新增意圖) each time    # 戰場資訊區
+      - print energy and hand after a blank line    # 1151214更新:手牌區與戰場資訊空一行分開
+      - reject with `能量不足` if `card.cost > energy`
+      - reject with `本回合已使用過拉條` if `battle.can_play(card)` is `False`    # 1151214更新:新增
+      - ask for confirmation if the player ends the turn while still having a playable card
+    - `play(seed=None, input_fn=input, print_fn=print) -> BattleResult`    # `input_fn` / `print_fn` 可注入,方便用假輸入測試
+      - read the next actor's `intent` with `preview_order(1, 1)` before `step`    # 1151214更新:新增;step 之後意圖已前進到下一招,所以要先記下
+      - run `battle.step(policy)` until the battle is over
+      - print `format_poison` if `last_poison_loss > 0`; print `format_enemy_action` only if the actor is still alive    # 1151214更新:死於中毒的敵人不行動
+      - print the result
+- Update `test_cli.py`    # 1151214更新:用 `sed` 把測試中的「攻擊了你」改成「使用」,配合新的敵人行動訊息
+- Add `test_timeline_advance.py`, `test_advance_effect.py`, `test_battle_advance_rule.py`, `test_content_advance.py`, `test_cli_advance.py`, `test_enemy_intent.py`, `test_wolf.py`, `test_cli_intent.py`, `test_status.py`, `test_status_effect.py`, `test_battle_status.py`, `test_content_status.py`, `test_cli_status.py`, `test_weak.py` and `test_goblin_intimidate.py`
