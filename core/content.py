@@ -9,7 +9,9 @@ CARD_DATA = {
     "連擊":  {"name": "連擊", "cost": 1, "effects": [{"type": "damage", "value": 3},
                                                   {"type": "damage", "value": 3},
                                                   {"type": "damage", "value": 3}]},
-    "重擊":  {"name": "重擊", "cost": 2, "effects": [{"type": "damage", "value": 14}]},
+    # 重擊:高傷害,但自己的下次行動延後 30%(時間成本)
+    "重擊":  {"name": "重擊", "cost": 2, "effects": [{"type": "damage", "value": 14},
+                                                  {"type": "delay", "value": 30, "target": "self"}]},
     "猛攻":  {"name": "猛攻", "cost": 3, "effects": [{"type": "damage", "value": 24}]},
     "包紮":  {"name": "包紮", "cost": 1, "effects": [{"type": "heal", "value": 6, "target": "self"}]},
     "回復":  {"name": "回復", "cost": 2, "effects": [{"type": "heal", "value": 12, "target": "self"}]},
