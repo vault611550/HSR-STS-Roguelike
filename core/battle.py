@@ -2,6 +2,7 @@
 from enum import Enum
 
 from core.effects import apply_card_effects
+from core.statuses import end_of_action, start_of_action
 from core.timeline import Timeline
 
 HAND_SIZE = 5       # 規則 A:每次輪到玩家抽 5 張
@@ -36,6 +37,7 @@ class Battle:
         self.hand_size = hand_size
         self.energy = 0               # 能量是戰鬥規則,不放進 Entity
         self._advance_used = False    # 本回合是否已用過拉條(防連續行動)
+        self.last_poison_loss = 0     # 最近一次 step 開始時,行動者因中毒損失的血量(給 UI 顯示)
         self.timeline = Timeline()
         # 加入順序 = 平手時的行動順序:玩家先、敵人依列表順序
         self.timeline.add(player, player.speed)
@@ -77,8 +79,13 @@ class Battle:
 
     def step(self, policy):
         """執行「一個行動者」的完整回合,回傳該行動者(UI 可據此更新畫面)。
+        流程:行動開始的狀態結算(中毒)-> 行動 -> 行動結束的狀態結算(易傷)。
+        行動者若死於中毒,就不行動。
         policy(battle) -> (card, target) 或 None(None = 結束回合)。"""
         actor = self.next_actor()
+        self.last_poison_loss = self._start_of_action(actor)
+        if self.result is not BattleResult.ONGOING or not actor.is_alive:
+            return actor
         if actor is self.player:
             self.start_player_turn()
             while self.result is BattleResult.ONGOING:
@@ -92,6 +99,8 @@ class Battle:
                 self.end_player_turn()
         else:
             self.enemy_act(actor)
+        if self.result is BattleResult.ONGOING:
+            end_of_action(actor)
         return actor
 
     def run(self, policy, max_actions: int = MAX_ACTIONS) -> BattleResult:
@@ -103,6 +112,12 @@ class Battle:
             self.step(policy)
             actions += 1
         return self.result
+
+    def _start_of_action(self, actor) -> int:
+        """行動開始的狀態結算;有人因此死亡就移出時間軸。回傳中毒損失的血量。"""
+        lost = start_of_action(actor)
+        self._remove_dead()
+        return lost
 
     # ---- 玩家回合 ----
 

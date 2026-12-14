@@ -1,4 +1,5 @@
 """效果執行。每種效果 type 對應一個處理函式。"""
+from core.statuses import KNOWN_STATUSES, modify_damage
 
 # delay 效果的上限(單位:%,基準是目標的完整行動距離)
 SELF_DELAY_MAX = 100    # 自己延後(出強牌的時間成本)
@@ -8,11 +9,22 @@ SELF_ADVANCE_MAX = 50   # 拉條比推條危險,保守一點;之後可評估放�
 
 
 def _damage(effect: dict, source, target, battle) -> None:
-    target.take_damage(effect["value"])
+    target.take_damage(modify_damage(effect["value"], source, target))
 
 
 def _heal(effect: dict, source, target, battle) -> None:
     target.heal(effect["value"])
+
+
+def _status(effect: dict, source, target, battle) -> None:
+    """施加狀態(中毒、易傷...)。層數會與既有的相加。"""
+    name = effect["name"]
+    if name not in KNOWN_STATUSES:
+        raise ValueError(f"未知的狀態:{name}")
+    value = effect["value"]
+    if value <= 0:
+        raise ValueError(f"status 的 value 必須大於 0,收到 {value}")
+    target.add_status(name, value)
 
 
 def _delay(effect: dict, source, target, battle) -> None:
@@ -43,6 +55,7 @@ def _advance(effect: dict, source, target, battle) -> None:
 EFFECT_HANDLERS = {
     "damage": _damage,
     "heal": _heal,
+    "status": _status,
     "delay": _delay,
     "advance": _advance,
 }
