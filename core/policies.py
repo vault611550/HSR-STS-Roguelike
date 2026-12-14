@@ -2,8 +2,8 @@
 
 
 def greedy_policy(battle):
-    """出手牌中負擔得起的最便宜一張,攻擊血量最低的存活敵人。"""
-    affordable = [c for c in battle.deck.hand if c.cost <= battle.energy]
+    """出手牌中打得出的最便宜一張,攻擊血量最低的存活敵人。"""
+    affordable = [c for c in battle.deck.hand if battle.can_play(c)]
     if not affordable:
         return None
     alive = [e for e in battle.enemies if e.is_alive]

@@ -5,8 +5,9 @@
 from dataclasses import dataclass
 from fractions import Fraction
 
-BASE_DISTANCE = 10000    # 行動距離 = 10000 / speed(與 HSR 一致)
-MAX_DELAY_PERCENT = 100  # Timeline 層的絕對上限;依對象分開的上限在 effects.py
+BASE_DISTANCE = 10000     # 行動距離 = 10000 / speed(與 HSR 一致)
+MAX_DELAY_PERCENT = 100   # Timeline 層的絕對上限;依對象分開的上限在 effects.py
+MAX_ADVANCE_PERCENT = 100
 
 
 def _to_fraction(x) -> Fraction:
@@ -53,7 +54,7 @@ class Timeline:
 
     def delay(self, entity, percent) -> None:
         """推條:讓單位更晚行動。延後量 = 該單位「完整行動距離」的 percent%。
-        percent 必須 0 < percent <= 100(拉條 / 負值之後再做)。"""
+        percent 必須 0 < percent <= 100。"""
         pct = _to_fraction(percent)
         if not 0 < pct <= MAX_DELAY_PERCENT:
             raise ValueError(f"percent 必須在 0 到 {MAX_DELAY_PERCENT} 之間(不含 0)")
@@ -61,6 +62,19 @@ class Timeline:
         if entry is None:
             raise ValueError("該單位不在時間軸上")
         entry.remaining += _full_distance(entry.speed) * pct / 100
+
+    def advance(self, entity, percent) -> None:
+        """拉條:讓單位更早行動。提前量 = 該單位「完整行動距離」的 percent%。
+        remaining 最低夾在 0(立刻可行動),不會變負數、時間不會倒退。
+        percent 必須 0 < percent <= 100。"""
+        pct = _to_fraction(percent)
+        if not 0 < pct <= MAX_ADVANCE_PERCENT:
+            raise ValueError(f"percent 必須在 0 到 {MAX_ADVANCE_PERCENT} 之間(不含 0)")
+        entry = self._find(entity)
+        if entry is None:
+            raise ValueError("該單位不在時間軸上")
+        entry.remaining = max(Fraction(0),
+                              entry.remaining - _full_distance(entry.speed) * pct / 100)
 
     def next_actor(self):
         """推進時間到下一個行動者,回傳該單位,並重設其行動距離。"""

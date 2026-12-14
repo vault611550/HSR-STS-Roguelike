@@ -7,8 +7,8 @@ from core.deck import Deck
 from core.entity import Entity
 from core.targeting import needs_target
 
-EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後"}
-PERCENT_EFFECTS = {"delay"}   # 數值是百分比的效果,顯示時加 %
+EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後", "advance": "提前"}
+PERCENT_EFFECTS = {"delay", "advance"}   # 數值是百分比的效果,顯示時加 %
 
 
 def format_status(battle) -> str:
@@ -26,14 +26,43 @@ def format_order(battle) -> str:
     return "接下來:" + " → ".join(unit.name for _, unit in order)
 
 
-def format_card(card) -> str:
+def _format_effects(card) -> str:
     parts = []
     for effect in card.effects:
         label = EFFECT_LABELS.get(effect["type"], effect["type"])
         unit = "%" if effect["type"] in PERCENT_EFFECTS else ""
         suffix = "(自己)" if effect.get("target") == "self" else ""
         parts.append(f"{label}{effect['value']}{unit}{suffix}")
-    return f"{card.name}(費{card.cost}):{' '.join(parts)}"
+    return " ".join(parts)
+
+
+def format_card(card) -> str:
+    return f"{card.name}(費{card.cost}):{_format_effects(card)}"
+
+
+def format_move(card) -> str:
+    """敵人招式:招式名(效果),例如 撞擊(傷害6)。敵人不花能量,所以不顯示費用。"""
+    return f"{card.name}({_format_effects(card)})"
+
+
+def format_intents(battle) -> list[str]:
+    """每隻存活敵人一行,顯示它「下一次行動」的意圖。"""
+    lines = []
+    for enemy in battle.enemies:
+        if not enemy.is_alive:
+            continue
+        move = getattr(enemy, "intent", None)
+        text = format_move(move) if move is not None else "(無)"
+        lines.append(f"  {enemy.name} → {text}")
+    return lines
+
+
+def format_enemy_action(actor, move, hp_lost: int) -> str:
+    """敵人行動訊息;只有玩家血量有變化時才附上損失。"""
+    text = f"{actor.name} 使用 {format_move(move)}" if move is not None else f"{actor.name} 行動"
+    if hp_lost > 0:
+        text += f",你損失 {hp_lost} 血"
+    return text
 
 
 def _choose_target(battle, card, input_fn, print_fn):
@@ -55,8 +84,8 @@ def _choose_target(battle, card, input_fn, print_fn):
 
 
 def _has_playable_card(battle) -> bool:
-    """手牌中是否還有能量足夠打出的牌。"""
-    return any(card.cost <= battle.energy for card in battle.deck.hand)
+    """手牌中是否還有現在打得出的牌(含能量與拉條限制)。"""
+    return any(battle.can_play(card) for card in battle.deck.hand)
 
 
 def _confirm_end_turn(input_fn) -> bool:
@@ -69,9 +98,14 @@ def make_human_policy(input_fn=input, print_fn=print):
     """回傳一個 policy(battle) -> (card, target) 或 None,介面與 greedy_policy 相同。"""
     def policy(battle):
         while True:
+            # 戰場資訊區
             print_fn("")
             print_fn(format_status(battle))
             print_fn(format_order(battle))
+            for line in format_intents(battle):
+                print_fn(line)
+            # 手牌區(與戰場資訊空一行分開)
+            print_fn("")
             print_fn(f"能量 {battle.energy}/{battle.max_energy}")
             hand = battle.deck.hand
             for i, card in enumerate(hand, 1):
@@ -83,7 +117,7 @@ def make_human_policy(input_fn=input, print_fn=print):
                 continue
             n = int(raw)
             if n == 0:
-                # 還有牌打得起卻要結束 -> 再確認一次;沒有牌可打就直接結束
+                # 還有牌打得出卻要結束 -> 再確認一次;沒有牌可打就直接結束
                 if _has_playable_card(battle) and not _confirm_end_turn(input_fn):
                     continue
                 return None
@@ -93,6 +127,9 @@ def make_human_policy(input_fn=input, print_fn=print):
             card = hand[n - 1]
             if card.cost > battle.energy:
                 print_fn("能量不足")
+                continue
+            if not battle.can_play(card):
+                print_fn("本回合已使用過拉條")
                 continue
             target = _choose_target(battle, card, input_fn, print_fn)
             if target is None:
@@ -111,12 +148,15 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
 
     while battle.result is BattleResult.ONGOING:
         hp_before = player.hp
+        # 行動前先看誰會行動、用哪一招(step 之後意圖已前進到下一招)
+        upcoming = battle.preview_order(1, 1)
+        move = getattr(upcoming[0][1], "intent", None) if upcoming else None
         actor = battle.step(policy)
         if actor is player:
             print_fn("—— 你的回合結束 ——")
         else:
             print_fn("")   # 敵人行動前空一行,與上一段輸出分開
-            print_fn(f"{actor.name} 攻擊了你,損失 {hp_before - player.hp} 血")
+            print_fn(format_enemy_action(actor, move, hp_before - player.hp))
 
     print_fn("")
     print_fn(format_status(battle))

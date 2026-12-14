@@ -11,6 +11,11 @@ PREVIEW_MIN = 5     # 行動順序預覽:至少顯示幾次行動
 PREVIEW_LIMIT = 10  # 行動順序預覽:最多顯示幾次(避免一行過長)
 
 
+def _has_advance(card) -> bool:
+    """這張牌是否帶拉條效果(受「每回合一次」限制)。"""
+    return any(effect["type"] == "advance" for effect in card.effects)
+
+
 class BattleResult(Enum):
     ONGOING = "進行中"
     WON = "勝利"
@@ -30,6 +35,7 @@ class Battle:
         self.max_energy = max_energy
         self.hand_size = hand_size
         self.energy = 0               # 能量是戰鬥規則,不放進 Entity
+        self._advance_used = False    # 本回合是否已用過拉條(防連續行動)
         self.timeline = Timeline()
         # 加入順序 = 平手時的行動順序:玩家先、敵人依列表順序
         self.timeline.add(player, player.speed)
@@ -101,10 +107,11 @@ class Battle:
     # ---- 玩家回合 ----
 
     def start_player_turn(self) -> list:
-        """輪到玩家時呼叫:能量回滿、抽牌。回傳這次抽到的牌。"""
+        """輪到玩家時呼叫:能量回滿、拉條額度重設、抽牌。回傳這次抽到的牌。"""
         self._require_ongoing()
         self._require_deck()
         self.energy = self.max_energy
+        self._advance_used = False
         return self.deck.draw(self.hand_size)
 
     def end_player_turn(self) -> None:
@@ -113,6 +120,19 @@ class Battle:
         self._require_deck()
         self.deck.discard_hand()
         self.energy = 0
+
+    def can_play(self, card) -> bool:
+        """這張牌現在能不能出(手牌、能量、拉條限制)。
+        CLI 與自動策略共用,避免選了不合法的牌。目標是否存活由呼叫端選擇。"""
+        if self.deck is None or self.result is not BattleResult.ONGOING:
+            return False
+        if not any(c is card for c in self.deck.hand):
+            return False
+        if card.cost > self.energy:
+            return False
+        if _has_advance(card) and self._advance_used:
+            return False
+        return True
 
     def play_card(self, card, target) -> None:
         """玩家出牌:檢查手牌與能量,扣能量、牌進棄牌堆,最後執行效果。
@@ -125,21 +145,27 @@ class Battle:
             raise ValueError("目標已死亡")
         if card.cost > self.energy:
             raise ValueError("能量不足")
+        if _has_advance(card) and self._advance_used:
+            raise ValueError("本回合已使用過拉條")
         self.energy -= card.cost
         self.deck.play(card)
         self.use_card(card, self.player, target)   # 重用底層
+        if _has_advance(card):
+            self._advance_used = True
 
     # ---- 敵人回合 ----
 
     def enemy_act(self, enemy) -> None:
-        """敵人行動:用固定攻擊牌打玩家。不花能量、不看手牌,直接走底層 use_card。"""
+        """敵人行動:使用目前的意圖(下一招)打玩家,成功後才前進到下一招。
+        不花能量、不看手牌,直接走底層 use_card。"""
         self._require_ongoing()
         if not any(enemy is e for e in self.enemies):
             raise ValueError("不是這場戰鬥的敵人")
-        attack = getattr(enemy, "attack", None)
-        if attack is None:
+        move = getattr(enemy, "intent", None)
+        if move is None:
             raise ValueError("這個敵人沒有攻擊牌")
-        self.use_card(attack, enemy, self.player)
+        self.use_card(move, enemy, self.player)
+        enemy.advance_move()   # 執行成功才前進:預告與實際永遠一致
 
     # ---- 底層 ----
 
@@ -151,7 +177,7 @@ class Battle:
             raise ValueError("已死亡的單位不能出牌")
         if not target.is_alive:
             raise ValueError("目標已死亡")
-        apply_card_effects(card, source, target, self)   # 傳入 self:delay 等效果要操作行動條
+        apply_card_effects(card, source, target, self)   # 傳入 self:delay / advance 要操作行動條
         self._remove_dead()
 
     def _require_ongoing(self) -> None:
