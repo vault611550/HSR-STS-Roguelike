@@ -9,12 +9,23 @@ from core.targeting import needs_target
 
 EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後", "advance": "提前"}
 PERCENT_EFFECTS = {"delay", "advance"}   # 數值是百分比的效果,顯示時加 %
+STATUS_LABELS = {"poison": "中毒", "vulnerable": "易傷"}   # 順序 = 顯示順序
+
+
+def format_unit(unit) -> str:
+    """名字(血量),有狀態時附上 [中毒3 易傷2]。沒有狀態就和以前一樣。"""
+    text = f"{unit.name}({unit.hp}/{unit.max_hp})"
+    parts = [f"{label}{unit.get_status(key)}"
+             for key, label in STATUS_LABELS.items() if unit.get_status(key) > 0]
+    if parts:
+        text += "[" + " ".join(parts) + "]"
+    return text
 
 
 def format_status(battle) -> str:
     """單行狀態。注意:這裡只是列出存活單位,不代表行動順序(順序見 format_order)。"""
     units = [battle.player] + [e for e in battle.enemies if e.is_alive]
-    line = " ── ".join(f"{u.name}({u.hp}/{u.max_hp})" for u in units)
+    line = " ── ".join(format_unit(u) for u in units)
     return f"時間 {float(battle.timeline.now):.0f} | {line}"
 
 
@@ -29,7 +40,10 @@ def format_order(battle) -> str:
 def _format_effects(card) -> str:
     parts = []
     for effect in card.effects:
-        label = EFFECT_LABELS.get(effect["type"], effect["type"])
+        if effect["type"] == "status":
+            label = "施加" + STATUS_LABELS.get(effect["name"], effect["name"])
+        else:
+            label = EFFECT_LABELS.get(effect["type"], effect["type"])
         unit = "%" if effect["type"] in PERCENT_EFFECTS else ""
         suffix = "(自己)" if effect.get("target") == "self" else ""
         parts.append(f"{label}{effect['value']}{unit}{suffix}")
@@ -65,6 +79,14 @@ def format_enemy_action(actor, move, hp_lost: int) -> str:
     return text
 
 
+def format_poison(unit, lost: int) -> str:
+    """行動開始時的中毒訊息;因此死亡會附上「倒下了」。"""
+    text = f"{unit.name} 中毒,損失 {lost} 血"
+    if not unit.is_alive:
+        text += ",倒下了"
+    return text
+
+
 def _choose_target(battle, card, input_fn, print_fn):
     """回傳目標;玩家取消回傳 None。不需要選或只剩一隻敵人時自動決定。"""
     alive = [e for e in battle.enemies if e.is_alive]
@@ -73,7 +95,7 @@ def _choose_target(battle, card, input_fn, print_fn):
         return alive[0]
     while True:
         for i, e in enumerate(alive, 1):
-            print_fn(f"  {i}. {e.name}({e.hp}/{e.max_hp})")
+            print_fn(f"  {i}. {format_unit(e)}")
         print_fn("  0. 取消")
         raw = input_fn("選擇目標編號:").strip()
         if raw == "0":
@@ -156,7 +178,10 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
             print_fn("—— 你的回合結束 ——")
         else:
             print_fn("")   # 敵人行動前空一行,與上一段輸出分開
-            print_fn(format_enemy_action(actor, move, hp_before - player.hp))
+            if battle.last_poison_loss > 0:
+                print_fn(format_poison(actor, battle.last_poison_loss))
+            if actor.is_alive:   # 死於中毒的敵人不行動
+                print_fn(format_enemy_action(actor, move, hp_before - player.hp))
 
     print_fn("")
     print_fn(format_status(battle))

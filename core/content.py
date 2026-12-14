@@ -17,13 +17,20 @@ CARD_DATA = {
     "回復":  {"name": "回復", "cost": 2, "effects": [{"type": "heal", "value": 12, "target": "self"}]},
     # 疾走:純戰術牌,自己的下次行動提前 30%(每回合限用一次拉條);不在起始牌組
     "疾走":  {"name": "疾走", "cost": 1, "effects": [{"type": "advance", "value": 30, "target": "self"}]},
+    # 淬毒:對目標施加中毒 4(行動開始時受 4、3、2、1 點傷害)
+    "淬毒":  {"name": "淬毒", "cost": 1, "effects": [{"type": "status", "name": "poison", "value": 4}]},
+    # 破甲:對目標施加易傷 2(目標行動 2 次內,受到的傷害 x1.5)
+    "破甲":  {"name": "破甲", "cost": 1, "effects": [{"type": "status", "name": "vulnerable", "value": 2}]},
 }
 
 # Card 是 frozen,可以安全共用
 CARDS = {name: Card.from_dict(data) for name, data in CARD_DATA.items()}
 
-# 起始牌組內容(共 10 張;「猛攻」「疾走」留作之後的獎勵牌)
-STARTER_DECK = {"打擊": 4, "小刀": 2, "連擊": 1, "重擊": 1, "包紮": 1, "回復": 1}
+# 起始牌組內容(共 10 張)。
+# 測試新卡時,先放進起始牌組並拿掉重複的舊卡(打擊、小刀),方便試玩與觀察連動;
+# 「猛攻」「疾走」暫時不放。
+STARTER_DECK = {"打擊": 3, "小刀": 1, "連擊": 1, "重擊": 1,
+                "包紮": 1, "回復": 1, "淬毒": 1, "破甲": 1}
 
 
 def make_starter_deck() -> list[Card]:
