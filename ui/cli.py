@@ -26,14 +26,43 @@ def format_order(battle) -> str:
     return "接下來:" + " → ".join(unit.name for _, unit in order)
 
 
-def format_card(card) -> str:
+def _format_effects(card) -> str:
     parts = []
     for effect in card.effects:
         label = EFFECT_LABELS.get(effect["type"], effect["type"])
         unit = "%" if effect["type"] in PERCENT_EFFECTS else ""
         suffix = "(自己)" if effect.get("target") == "self" else ""
         parts.append(f"{label}{effect['value']}{unit}{suffix}")
-    return f"{card.name}(費{card.cost}):{' '.join(parts)}"
+    return " ".join(parts)
+
+
+def format_card(card) -> str:
+    return f"{card.name}(費{card.cost}):{_format_effects(card)}"
+
+
+def format_move(card) -> str:
+    """敵人招式:招式名(效果),例如 撞擊(傷害6)。敵人不花能量,所以不顯示費用。"""
+    return f"{card.name}({_format_effects(card)})"
+
+
+def format_intents(battle) -> list[str]:
+    """每隻存活敵人一行,顯示它「下一次行動」的意圖。"""
+    lines = []
+    for enemy in battle.enemies:
+        if not enemy.is_alive:
+            continue
+        move = getattr(enemy, "intent", None)
+        text = format_move(move) if move is not None else "(無)"
+        lines.append(f"  {enemy.name} → {text}")
+    return lines
+
+
+def format_enemy_action(actor, move, hp_lost: int) -> str:
+    """敵人行動訊息;只有玩家血量有變化時才附上損失。"""
+    text = f"{actor.name} 使用 {format_move(move)}" if move is not None else f"{actor.name} 行動"
+    if hp_lost > 0:
+        text += f",你損失 {hp_lost} 血"
+    return text
 
 
 def _choose_target(battle, card, input_fn, print_fn):
@@ -69,9 +98,14 @@ def make_human_policy(input_fn=input, print_fn=print):
     """回傳一個 policy(battle) -> (card, target) 或 None,介面與 greedy_policy 相同。"""
     def policy(battle):
         while True:
+            # 戰場資訊區
             print_fn("")
             print_fn(format_status(battle))
             print_fn(format_order(battle))
+            for line in format_intents(battle):
+                print_fn(line)
+            # 手牌區(與戰場資訊空一行分開)
+            print_fn("")
             print_fn(f"能量 {battle.energy}/{battle.max_energy}")
             hand = battle.deck.hand
             for i, card in enumerate(hand, 1):
@@ -114,12 +148,15 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
 
     while battle.result is BattleResult.ONGOING:
         hp_before = player.hp
+        # 行動前先看誰會行動、用哪一招(step 之後意圖已前進到下一招)
+        upcoming = battle.preview_order(1, 1)
+        move = getattr(upcoming[0][1], "intent", None) if upcoming else None
         actor = battle.step(policy)
         if actor is player:
             print_fn("—— 你的回合結束 ——")
         else:
             print_fn("")   # 敵人行動前空一行,與上一段輸出分開
-            print_fn(f"{actor.name} 攻擊了你,損失 {hp_before - player.hp} 血")
+            print_fn(format_enemy_action(actor, move, hp_before - player.hp))
 
     print_fn("")
     print_fn(format_status(battle))

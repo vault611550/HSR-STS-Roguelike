@@ -102,6 +102,6 @@ def test_play_full_battle_with_scripted_input_can_lose():
 def test_blank_line_before_every_enemy_action():
     lines = []
     play(seed=0, input_fn=fake_input_always_end_turn, print_fn=lines.append)
-    enemy_lines = [i for i, text in enumerate(lines) if "攻擊了你" in text]
+    enemy_lines = [i for i, text in enumerate(lines) if "使用" in text]
     assert enemy_lines   # 確實有敵人行動
     assert all(lines[i - 1] == "" for i in enemy_lines)

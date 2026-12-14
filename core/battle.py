@@ -156,14 +156,16 @@ class Battle:
     # ---- 敵人回合 ----
 
     def enemy_act(self, enemy) -> None:
-        """敵人行動:用固定攻擊牌打玩家。不花能量、不看手牌,直接走底層 use_card。"""
+        """敵人行動:使用目前的意圖(下一招)打玩家,成功後才前進到下一招。
+        不花能量、不看手牌,直接走底層 use_card。"""
         self._require_ongoing()
         if not any(enemy is e for e in self.enemies):
             raise ValueError("不是這場戰鬥的敵人")
-        attack = getattr(enemy, "attack", None)
-        if attack is None:
+        move = getattr(enemy, "intent", None)
+        if move is None:
             raise ValueError("這個敵人沒有攻擊牌")
-        self.use_card(attack, enemy, self.player)
+        self.use_card(move, enemy, self.player)
+        enemy.advance_move()   # 執行成功才前進:預告與實際永遠一致
 
     # ---- 底層 ----
 

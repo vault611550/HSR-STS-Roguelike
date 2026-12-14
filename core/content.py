@@ -36,6 +36,9 @@ def make_starter_deck() -> list[Card]:
 # 敵人招式
 SLIME_ATTACK = Card("撞擊", 0, [{"type": "damage", "value": 6}])
 GOBLIN_ATTACK = Card("匕首", 0, [{"type": "damage", "value": 4}])
+WOLF_BITE = Card("咬", 0, [{"type": "damage", "value": 5}])
+# 嚎叫:沒有 "target" 欄位 = 作用在被攻擊的對象(玩家),屬於「推條別人」,上限 50%
+WOLF_HOWL = Card("嚎叫", 0, [{"type": "delay", "value": 20}])
 
 
 def make_slime() -> Enemy:
@@ -47,3 +50,8 @@ def make_goblin() -> Enemy:
     """快而脆:速度 110,血量 18,每次 4 傷害。
     比玩家(速度 100)還快,會搶先出手。"""
     return Enemy("哥布林", 18, 110, attack=GOBLIN_ATTACK)
+
+
+def make_wolf() -> Enemy:
+    """速度 90,血量 24。招式循環:咬 5、咬 5、嚎叫(玩家下次行動延後 20%)。"""
+    return Enemy("狼", 24, 90, moves=[WOLF_BITE, WOLF_BITE, WOLF_HOWL])
