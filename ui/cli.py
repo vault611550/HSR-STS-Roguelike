@@ -7,8 +7,8 @@ from core.deck import Deck
 from core.entity import Entity
 from core.targeting import needs_target
 
-EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後"}
-PERCENT_EFFECTS = {"delay"}   # 數值是百分比的效果,顯示時加 %
+EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後", "advance": "提前"}
+PERCENT_EFFECTS = {"delay", "advance"}   # 數值是百分比的效果,顯示時加 %
 
 
 def format_status(battle) -> str:
@@ -55,8 +55,8 @@ def _choose_target(battle, card, input_fn, print_fn):
 
 
 def _has_playable_card(battle) -> bool:
-    """手牌中是否還有能量足夠打出的牌。"""
-    return any(card.cost <= battle.energy for card in battle.deck.hand)
+    """手牌中是否還有現在打得出的牌(含能量與拉條限制)。"""
+    return any(battle.can_play(card) for card in battle.deck.hand)
 
 
 def _confirm_end_turn(input_fn) -> bool:
@@ -83,7 +83,7 @@ def make_human_policy(input_fn=input, print_fn=print):
                 continue
             n = int(raw)
             if n == 0:
-                # 還有牌打得起卻要結束 -> 再確認一次;沒有牌可打就直接結束
+                # 還有牌打得出卻要結束 -> 再確認一次;沒有牌可打就直接結束
                 if _has_playable_card(battle) and not _confirm_end_turn(input_fn):
                     continue
                 return None
@@ -93,6 +93,9 @@ def make_human_policy(input_fn=input, print_fn=print):
             card = hand[n - 1]
             if card.cost > battle.energy:
                 print_fn("能量不足")
+                continue
+            if not battle.can_play(card):
+                print_fn("本回合已使用過拉條")
                 continue
             target = _choose_target(battle, card, input_fn, print_fn)
             if target is None:

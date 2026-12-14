@@ -3,6 +3,8 @@
 # delay 效果的上限(單位:%,基準是目標的完整行動距離)
 SELF_DELAY_MAX = 100    # 自己延後(出強牌的時間成本)
 OTHER_DELAY_MAX = 50    # 推條別人(避免把敵人鎖死)
+# advance 效果的上限(目前只能拉自己)
+SELF_ADVANCE_MAX = 50   # 拉條比推條危險,保守一點;之後可評估放寬到 100
 
 
 def _damage(effect: dict, source, target, battle) -> None:
@@ -24,11 +26,25 @@ def _delay(effect: dict, source, target, battle) -> None:
     battle.timeline.delay(target, percent)
 
 
+def _advance(effect: dict, source, target, battle) -> None:
+    """拉條:提前 target 的下次行動。目前沒有隊友,只允許作用在自己。"""
+    if battle is None:
+        raise ValueError("advance 效果需要 battle(要操作行動條)")
+    if target is not source:
+        raise ValueError('advance 目前只能作用在自己(請加上 "target": "self")')
+    percent = effect["value"]
+    if not 0 < percent <= SELF_ADVANCE_MAX:
+        raise ValueError(
+            f"advance 的 value 必須在 0 到 {SELF_ADVANCE_MAX} 之間(不含 0),收到 {percent}")
+    battle.timeline.advance(target, percent)
+
+
 # 新增效果類型 = 寫一個函式 + 在這裡登記一行
 EFFECT_HANDLERS = {
     "damage": _damage,
     "heal": _heal,
     "delay": _delay,
+    "advance": _advance,
 }
 
 
@@ -52,6 +68,6 @@ def apply_effect(effect: dict, source, target, battle=None) -> None:
 
 def apply_card_effects(card, source, target, battle=None) -> None:
     """依序執行卡牌上的所有效果。能量扣除、手牌移動由 Battle 負責。
-    battle 只有操作行動條的效果(如 delay)才需要。"""
+    battle 只有操作行動條的效果(如 delay、advance)才需要。"""
     for effect in card.effects:
         apply_effect(effect, source, target, battle)
