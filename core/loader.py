@@ -1,0 +1,140 @@
+"""資料載入與驗證(純邏輯,不 print / input)。
+資料只在這裡進入系統:格式錯誤一律在載入時丟 ValueError,並指出哪張卡、哪個欄位。
+core/effects.py 的執行期檢查仍保留,作為第二道防線。"""
+import json
+from pathlib import Path
+
+from core.effects import (EFFECT_HANDLERS, OTHER_DELAY_MAX, SELF_ADVANCE_MAX,
+                          SELF_DELAY_MAX)
+from core.statuses import KNOWN_STATUSES
+
+# 以模組檔案位置計算,不依賴工作目錄
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+_CARD_KEYS = {"name", "cost", "effects"}
+_EFFECT_KEYS = {"type", "value", "name", "target"}
+_ENEMY_KEYS = {"name", "max_hp", "speed", "moves"}
+
+
+def _is_int(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)   # True 不算整數
+
+
+def _is_number(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _read_json(path):
+    path = Path(path)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{path.name} 不是合法的 JSON:{e}") from e
+
+
+def _require_object(data, where: str) -> dict:
+    if not isinstance(data, dict):
+        raise ValueError(f"{where}:必須是物件")
+    return data
+
+
+def _check_keys(data: dict, allowed: set, where: str) -> None:
+    unknown = set(data) - allowed
+    if unknown:
+        raise ValueError(f"{where}:未知的欄位 {sorted(unknown)}")
+
+
+def validate_effect(effect, where: str) -> None:
+    """檢查單一效果:類型、數值、狀態名、target,以及依類型的上限。"""
+    _require_object(effect, where)
+    _check_keys(effect, _EFFECT_KEYS, where)
+    etype = effect.get("type")
+    if not isinstance(etype, str) or etype not in EFFECT_HANDLERS:
+        raise ValueError(f"{where}:未知的效果類型 {etype!r}")
+    target = effect.get("target")
+    if target not in (None, "self"):
+        raise ValueError(f"{where}:target 只能省略或 \"self\",收到 {target!r}")
+    value = effect.get("value")
+    if not _is_int(value) or value <= 0:
+        raise ValueError(f"{where}:value 必須是正整數,收到 {value!r}")
+
+    if etype == "status":
+        if effect.get("name") not in KNOWN_STATUSES:
+            raise ValueError(f"{where}:未知的狀態 {effect.get('name')!r}")
+    elif "name" in effect:
+        raise ValueError(f"{where}:只有 status 效果可以有 name")
+
+    limit = None
+    if etype == "delay":
+        limit = SELF_DELAY_MAX if target == "self" else OTHER_DELAY_MAX
+    elif etype == "advance":
+        if target != "self":
+            raise ValueError(f"{where}:advance 必須是 \"target\": \"self\"")
+        limit = SELF_ADVANCE_MAX
+    if limit is not None and value > limit:
+        raise ValueError(f"{where}:{etype} 的 value 不能超過 {limit},收到 {value}")
+
+
+def validate_card(data, where: str) -> None:
+    """檢查一張卡(或敵人招式):name、cost、effects。"""
+    _require_object(data, where)
+    _check_keys(data, _CARD_KEYS, where)
+    name = data.get("name")
+    if not isinstance(name, str) or not name:
+        raise ValueError(f"{where}:name 必須是非空字串")
+    cost = data.get("cost")
+    if not _is_int(cost) or cost < 0:
+        raise ValueError(f"{where}:cost 必須是 >= 0 的整數,收到 {cost!r}")
+    effects = data.get("effects")
+    if not isinstance(effects, list) or not effects:
+        raise ValueError(f"{where}:effects 必須是非空清單")
+    for i, effect in enumerate(effects, 1):
+        validate_effect(effect, f"{where} 的第 {i} 個效果")
+
+
+def load_cards(path=None) -> dict:
+    """讀 cards.json。key 必須與卡牌 name 一致。回傳 {卡名: 卡牌資料 dict}。"""
+    raw = _require_object(_read_json(path or DATA_DIR / "cards.json"), "cards.json")
+    for key, data in raw.items():
+        where = f"卡牌 {key!r}"
+        validate_card(data, where)
+        if data["name"] != key:
+            raise ValueError(f"{where}:key 與 name 不一致({data['name']!r})")
+    return raw
+
+
+def load_decks(cards: dict, path=None) -> dict:
+    """讀 decks.json。牌組內的卡名必須存在於 cards,張數必須是正整數。"""
+    raw = _require_object(_read_json(path or DATA_DIR / "decks.json"), "decks.json")
+    for deck_name, contents in raw.items():
+        where = f"牌組 {deck_name!r}"
+        _require_object(contents, where)
+        for card_name, count in contents.items():
+            if card_name not in cards:
+                raise ValueError(f"{where}:找不到卡牌 {card_name!r}")
+            if not _is_int(count) or count <= 0:
+                raise ValueError(f"{where}:{card_name!r} 的張數必須是正整數,收到 {count!r}")
+    return raw
+
+
+def load_enemies(path=None) -> dict:
+    """讀 enemies.json。招式內嵌,格式與卡牌相同。回傳 {id: 敵人資料 dict}。"""
+    raw = _require_object(_read_json(path or DATA_DIR / "enemies.json"), "enemies.json")
+    for key, data in raw.items():
+        where = f"敵人 {key!r}"
+        _require_object(data, where)
+        _check_keys(data, _ENEMY_KEYS, where)
+        name = data.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"{where}:name 必須是非空字串")
+        if not _is_int(data.get("max_hp")) or data["max_hp"] <= 0:
+            raise ValueError(f"{where}:max_hp 必須是正整數")
+        if not _is_number(data.get("speed")) or data["speed"] <= 0:
+            raise ValueError(f"{where}:speed 必須大於 0")
+        moves = data.get("moves")
+        if not isinstance(moves, list) or not moves:
+            raise ValueError(f"{where}:moves 必須是非空清單")
+        for i, move in enumerate(moves, 1):
+            validate_card(move, f"{where} 的第 {i} 個招式")
+    return raw
