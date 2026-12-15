@@ -138,3 +138,22 @@ def load_enemies(path=None) -> dict:
         for i, move in enumerate(moves, 1):
             validate_card(move, f"{where} 的第 {i} 個招式")
     return raw
+
+
+def load_encounters(enemies: dict, path=None) -> dict:
+    """讀 encounters.json。每個遭遇是敵人 id 的清單:
+    id 必須存在於 enemies,且同一遭遇內不可重複(同名敵人編號顯示做好後再放寬)。"""
+    raw = _require_object(_read_json(path or DATA_DIR / "encounters.json"),
+                          "encounters.json")
+    for name, ids in raw.items():
+        where = f"遭遇 {name!r}"
+        if not isinstance(ids, list) or not ids:
+            raise ValueError(f"{where}:必須是非空的敵人 id 清單")
+        seen = set()
+        for enemy_id in ids:
+            if not isinstance(enemy_id, str) or enemy_id not in enemies:
+                raise ValueError(f"{where}:找不到敵人 {enemy_id!r}")
+            if enemy_id in seen:
+                raise ValueError(f"{where}:敵人 {enemy_id!r} 重複出現")
+            seen.add(enemy_id)
+    return raw
