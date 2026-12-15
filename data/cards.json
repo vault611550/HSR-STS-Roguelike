@@ -1,0 +1,20 @@
+{
+  "小刀": {"name": "小刀", "cost": 0, "effects": [{"type": "damage", "value": 2}]},
+  "打擊": {"name": "打擊", "cost": 1, "effects": [{"type": "damage", "value": 6}]},
+  "連擊": {"name": "連擊", "cost": 1, "effects": [
+    {"type": "damage", "value": 3},
+    {"type": "damage", "value": 3},
+    {"type": "damage", "value": 3}
+  ]},
+  "重擊": {"name": "重擊", "cost": 2, "effects": [
+    {"type": "damage", "value": 14},
+    {"type": "delay", "value": 30, "target": "self"}
+  ]},
+  "猛攻": {"name": "猛攻", "cost": 3, "effects": [{"type": "damage", "value": 24}]},
+  "包紮": {"name": "包紮", "cost": 1, "effects": [{"type": "heal", "value": 6, "target": "self"}]},
+  "回復": {"name": "回復", "cost": 2, "effects": [{"type": "heal", "value": 12, "target": "self"}]},
+  "疾走": {"name": "疾走", "cost": 1, "effects": [{"type": "advance", "value": 30, "target": "self"}]},
+  "淬毒": {"name": "淬毒", "cost": 1, "effects": [{"type": "status", "name": "poison", "value": 4}]},
+  "破甲": {"name": "破甲", "cost": 1, "effects": [{"type": "status", "name": "vulnerable", "value": 2}]},
+  "震懾": {"name": "震懾", "cost": 1, "effects": [{"type": "status", "name": "weak", "value": 2}]}
+}

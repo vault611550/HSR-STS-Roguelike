@@ -1,0 +1,23 @@
+{
+  "slime": {
+    "name": "史萊姆", "max_hp": 30, "speed": 60,
+    "moves": [
+      {"name": "撞擊", "cost": 0, "effects": [{"type": "damage", "value": 6}]}
+    ]
+  },
+  "goblin": {
+    "name": "哥布林", "max_hp": 18, "speed": 110,
+    "moves": [
+      {"name": "匕首", "cost": 0, "effects": [{"type": "damage", "value": 4}]},
+      {"name": "威嚇", "cost": 0, "effects": [{"type": "status", "name": "weak", "value": 2}]}
+    ]
+  },
+  "wolf": {
+    "name": "狼", "max_hp": 24, "speed": 90,
+    "moves": [
+      {"name": "咬", "cost": 0, "effects": [{"type": "damage", "value": 5}]},
+      {"name": "咬", "cost": 0, "effects": [{"type": "damage", "value": 5}]},
+      {"name": "嚎叫", "cost": 0, "effects": [{"type": "delay", "value": 20}]}
+    ]
+  }
+}
