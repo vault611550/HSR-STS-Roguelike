@@ -2,14 +2,17 @@
 import random
 
 from core.battle import Battle, BattleResult
-from core.content import make_goblin, make_slime, make_starter_deck
+from core.content import (make_encounter, make_goblin, make_slime,
+                          make_starter_deck)
 from core.deck import Deck
 from core.entity import Entity
+from core.run import Run
 from core.targeting import needs_target
 
 EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後", "advance": "提前"}
 PERCENT_EFFECTS = {"delay", "advance"}   # 數值是百分比的效果,顯示時加 %
 STATUS_LABELS = {"poison": "中毒", "vulnerable": "易傷", "weak": "虛弱"}   # 順序 = 顯示順序
+DEFAULT_ENCOUNTERS = ["easy", "wolf_goblin", "trio"]   # 由簡到難
 
 
 def format_unit(unit) -> str:
@@ -160,14 +163,9 @@ def make_human_policy(input_fn=input, print_fn=print):
     return policy
 
 
-def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
-    """玩一場。seed=None 為隨機;給固定數字可重現同一副洗牌(除錯用)。"""
-    rng = random.Random(seed)
-    player = Entity("你", 80, 100)
-    battle = Battle(player, [make_slime(), make_goblin()],
-                    deck=Deck(make_starter_deck(), rng))
-    policy = make_human_policy(input_fn, print_fn)
-
+def _run_battle(battle, policy, print_fn) -> BattleResult:
+    """跑完一場戰鬥並印出行動訊息。play() 與 play_run() 共用。"""
+    player = battle.player
     while battle.result is BattleResult.ONGOING:
         hp_before = player.hp
         # 行動前先看誰會行動、用哪一招(step 之後意圖已前進到下一招)
@@ -187,3 +185,38 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
     print_fn(format_status(battle))
     print_fn(f"戰鬥結果:{battle.result.value}")
     return battle.result
+
+
+def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
+    """玩一場。seed=None 為隨機;給固定數字可重現同一副洗牌(除錯用)。"""
+    rng = random.Random(seed)
+    player = Entity("你", 80, 100)
+    battle = Battle(player, [make_slime(), make_goblin()],
+                    deck=Deck(make_starter_deck(), rng))
+    policy = make_human_policy(input_fn, print_fn)
+    return _run_battle(battle, policy, print_fn)
+
+
+def play_run(seed=None, encounters=None, input_fn=input, print_fn=print) -> Run:
+    """連續打多場戰鬥,血量與牌組跨場保留。打輸即結束;回傳 Run 供檢視結果。
+    同一個 rng 貫穿整趟 run,同 seed 整趟可重現。"""
+    rng = random.Random(seed)
+    names = list(encounters) if encounters is not None else list(DEFAULT_ENCOUNTERS)
+    run = Run()
+    policy = make_human_policy(input_fn, print_fn)
+
+    for number, name in enumerate(names, 1):
+        print_fn("")
+        print_fn(f"===== 第 {number}/{len(names)} 場:{name} =====")
+        battle = run.start_battle(make_encounter(name), rng)
+        result = _run_battle(battle, policy, print_fn)
+        run.finish_battle(battle)
+        if result is BattleResult.LOST:
+            print_fn("")
+            print_fn(f"Run 結束:在第 {number} 場倒下(共贏 {run.battles_won} 場)")
+            return run
+        print_fn(f"剩餘血量 {run.hp}/{run.max_hp}")
+
+    print_fn("")
+    print_fn(f"通關!共贏 {run.battles_won} 場,剩餘血量 {run.hp}/{run.max_hp}")
+    return run
