@@ -1,0 +1,5 @@
+{
+  "easy": ["slime", "goblin"],
+  "wolf_goblin": ["wolf", "goblin"],
+  "trio": ["slime", "goblin", "wolf"]
+}
