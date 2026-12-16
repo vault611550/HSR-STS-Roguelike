@@ -2,7 +2,7 @@
 import random
 
 from core.battle import Battle, BattleResult
-from core.content import (make_encounter, make_goblin, make_slime,
+from core.content import (CARDS, make_encounter, make_goblin, make_slime,
                           make_starter_deck)
 from core.deck import Deck
 from core.entity import Entity
@@ -187,6 +187,29 @@ def _run_battle(battle, policy, print_fn) -> BattleResult:
     return battle.result
 
 
+def _choose_reward(run, rng, input_fn, print_fn):
+    """戰勝後的獎勵選牌:列出選項,玩家選一張加入牌組,或輸入 0 跳過。
+    回傳選到的卡名;跳過回傳 None。"""
+    offer = run.offer_rewards(rng)
+    print_fn("")
+    print_fn("戰鬥獎勵:選 1 張加入牌組(0 跳過)")
+    for i, name in enumerate(offer, 1):
+        print_fn(f"  {i}. {format_card(CARDS[name])}")
+    print_fn("  0. 跳過")
+    while True:
+        raw = input_fn("選擇獎勵編號:").strip()
+        if raw == "0":
+            run.skip_reward()
+            print_fn("跳過獎勵")
+            return None
+        if raw.isdigit() and 1 <= int(raw) <= len(offer):
+            name = offer[int(raw) - 1]
+            run.take_reward(name)
+            print_fn(f"加入牌組:{name}(牌組共 {len(run.deck)} 張)")
+            return name
+        print_fn("無效的編號")
+
+
 def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
     """玩一場。seed=None 為隨機;給固定數字可重現同一副洗牌(除錯用)。"""
     rng = random.Random(seed)
@@ -197,13 +220,16 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
     return _run_battle(battle, policy, print_fn)
 
 
-def play_run(seed=None, encounters=None, input_fn=input, print_fn=print) -> Run:
-    """連續打多場戰鬥,血量與牌組跨場保留。打輸即結束;回傳 Run 供檢視結果。
-    同一個 rng 貫穿整趟 run,同 seed 整趟可重現。"""
+def play_run(seed=None, encounters=None, input_fn=input, print_fn=print,
+             policy=None) -> Run:
+    """連續打多場戰鬥,血量與牌組跨場保留;每場勝利(最後一場除外)後選一張獎勵牌。
+    打輸即結束;回傳 Run 供檢視結果。同一個 rng 貫穿整趟 run(洗牌與抽獎勵都用它),
+    同 seed 整趟可重現。policy 預設為人類操作,測試與模擬可傳入自動策略。"""
     rng = random.Random(seed)
     names = list(encounters) if encounters is not None else list(DEFAULT_ENCOUNTERS)
     run = Run()
-    policy = make_human_policy(input_fn, print_fn)
+    if policy is None:
+        policy = make_human_policy(input_fn, print_fn)
 
     for number, name in enumerate(names, 1):
         print_fn("")
@@ -216,6 +242,8 @@ def play_run(seed=None, encounters=None, input_fn=input, print_fn=print) -> Run:
             print_fn(f"Run 結束:在第 {number} 場倒下(共贏 {run.battles_won} 場)")
             return run
         print_fn(f"剩餘血量 {run.hp}/{run.max_hp}")
+        if number < len(names):   # 最後一場已通關,不給獎勵
+            _choose_reward(run, rng, input_fn, print_fn)
 
     print_fn("")
     print_fn(f"通關!共贏 {run.battles_won} 場,剩餘血量 {run.hp}/{run.max_hp}")

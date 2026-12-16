@@ -157,3 +157,21 @@ def load_encounters(enemies: dict, path=None) -> dict:
                 raise ValueError(f"{where}:敵人 {enemy_id!r} 重複出現")
             seen.add(enemy_id)
     return raw
+
+
+def load_rewards(cards: dict, path=None) -> dict:
+    """讀 rewards.json。每個池是卡名清單:非空、卡名必須存在於 cards、池內不可重複。"""
+    raw = _require_object(_read_json(path or DATA_DIR / "rewards.json"),
+                          "rewards.json")
+    for pool_name, names in raw.items():
+        where = f"獎勵池 {pool_name!r}"
+        if not isinstance(names, list) or not names:
+            raise ValueError(f"{where}:必須是非空的卡名清單")
+        seen = set()
+        for name in names:
+            if not isinstance(name, str) or name not in cards:
+                raise ValueError(f"{where}:找不到卡牌 {name!r}")
+            if name in seen:
+                raise ValueError(f"{where}:卡牌 {name!r} 重複出現")
+            seen.add(name)
+    return raw
