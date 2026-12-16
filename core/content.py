@@ -1,7 +1,8 @@
 """遊戲內容。資料放在 data/*.json,這裡只負責載入並組成遊戲物件。"""
 from core.card import Card
 from core.enemy import Enemy
-from core.loader import load_cards, load_decks, load_encounters, load_enemies
+from core.loader import (load_cards, load_decks, load_encounters,
+                         load_enemies, load_rewards)
 
 # 卡牌資料(純 dict,載入時已驗證)
 CARD_DATA = load_cards()
@@ -12,6 +13,9 @@ CARDS = {name: Card.from_dict(data) for name, data in CARD_DATA.items()}
 # 起始牌組內容(共 10 張)。
 # 測試新卡時,先放進起始牌組並拿掉重複的舊卡,方便試玩與觀察連動
 STARTER_DECK = load_decks(CARD_DATA)["starter"]
+
+# 獎勵池:{池名: [卡名, ...]},目前只有 common
+REWARD_DATA = load_rewards(CARD_DATA)
 
 ENEMY_DATA = load_enemies()
 ENCOUNTER_DATA = load_encounters(ENEMY_DATA)

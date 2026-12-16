@@ -7,12 +7,13 @@ from dataclasses import dataclass, field
 
 from core.battle import Battle, BattleResult
 from core.card import Card
-from core.content import CARD_DATA, STARTER_DECK
+from core.content import CARD_DATA, REWARD_DATA, STARTER_DECK
 from core.deck import Deck
 from core.entity import Entity
 
 PLAYER_MAX_HP = 80
 PLAYER_SPEED = 100
+REWARD_COUNT = 3   # 每次獎勵提供幾張(3 選 1)
 
 
 def starter_deck_names() -> list[str]:
@@ -28,6 +29,8 @@ class Run:
     post_battle_heal_percent: int = 0   # 戰後回血比例(%,之後由難度設定決定)
     hp: int = field(init=False)
     battles_won: int = field(default=0, init=False)
+    # 目前等待玩家處理的獎勵選項(卡名);空清單 = 沒有待處理的獎勵
+    reward_offer: list[str] = field(default_factory=list, init=False)
 
     def __post_init__(self) -> None:
         if self.max_hp <= 0 or self.speed <= 0:
@@ -74,3 +77,33 @@ class Run:
         self.hp = min(self.max_hp, battle.player.hp + heal)
         self.battles_won += 1
         return result
+
+    # ---- 獎勵選牌 ----
+
+    def offer_rewards(self, rng: random.Random, pool: str = "common") -> list[str]:
+        """從獎勵池均勻隨機抽 REWARD_COUNT 張(同一次不重複;池子不足就有幾張給幾張)。
+        上一份獎勵還沒處理時不能再抽,否則玩家可以一直重抽。"""
+        if self.is_over:
+            raise RuntimeError("這趟 run 已經結束")
+        if self.reward_offer:
+            raise RuntimeError("上一份獎勵尚未處理")
+        if pool not in REWARD_DATA:
+            raise ValueError(f"未知的獎勵池:{pool!r}")
+        names = REWARD_DATA[pool]
+        self.reward_offer = rng.sample(names, min(REWARD_COUNT, len(names)))
+        return list(self.reward_offer)
+
+    def take_reward(self, name: str) -> None:
+        """選一張加入牌組。只接受剛提供的選項。"""
+        if not self.reward_offer:
+            raise RuntimeError("目前沒有待處理的獎勵")
+        if name not in self.reward_offer:
+            raise ValueError(f"{name!r} 不在這次的獎勵選項中")
+        self.deck.append(name)
+        self.reward_offer = []
+
+    def skip_reward(self) -> None:
+        """跳過這次獎勵(避免稀釋牌組)。"""
+        if not self.reward_offer:
+            raise RuntimeError("目前沒有待處理的獎勵")
+        self.reward_offer = []
