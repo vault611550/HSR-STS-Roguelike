@@ -494,11 +494,11 @@
       - run `battle.step(policy)` until the battle is over, print the result
 - Add `test_timeline_peek.py`, `test_battle_preview.py`, `test_cli_order.py`, `test_timeline_delay.py`, `test_delay_effect.py`, `test_content_delay.py` and `test_content.py`
  
-
+ 
 ---
-
+ 
 ## 1151214
-
+ 
 - Update `timeline.py`    # 1151214更新:新增拉條 `advance`
   - 3 constants    # 1151214更新:由 2 個增為 3 個
     - `BASE_DISTANCE = 10000`    # 行動條總距離;下次行動所需行動值 = `BASE_DISTANCE / speed`
@@ -858,3 +858,464 @@
       - print the result
 - Update `test_cli.py`    # 1151214更新:用 `sed` 把測試中的「攻擊了你」改成「使用」,配合新的敵人行動訊息
 - Add `test_timeline_advance.py`, `test_advance_effect.py`, `test_battle_advance_rule.py`, `test_content_advance.py`, `test_cli_advance.py`, `test_enemy_intent.py`, `test_wolf.py`, `test_cli_intent.py`, `test_status.py`, `test_status_effect.py`, `test_battle_status.py`, `test_content_status.py`, `test_cli_status.py`, `test_weak.py` and `test_goblin_intimidate.py`
+ 
+---
+ 
+## 1151215
+ 
+- Add new file `data/cards.json`    # 卡牌資料;格式與原本 `content.py` 的 `CARD_DATA` 相同,key 必須等於 `name`
+  - 11 cards    # 小刀、打擊、連擊、重擊、猛攻、包紮、回復、疾走、淬毒、破甲、震懾,數值與 1151214 的 `content.py` 相同
+- Add new file `data/decks.json`    # 牌組資料;key = 牌組名稱,value = 卡名 -> 張數
+  - 1 deck
+    - `"starter"` : 打擊 2、小刀 1、連擊 1、重擊 1、包紮 1、回復 1、淬毒 1、破甲 1、震懾 1    # 共 10 張,與 1151214 的 `STARTER_DECK` 相同
+- Add new file `data/enemies.json`    # 敵人資料;key = 敵人 id,招式內嵌(格式與卡牌相同)
+  - 3 enemies
+    - `"slime"` : 史萊姆,max_hp 30,speed 60,moves `[撞擊(傷害 6)]`
+    - `"goblin"` : 哥布林,max_hp 18,speed 110,moves `[匕首(傷害 4), 威嚇(虛弱 2)]`
+    - `"wolf"` : 狼,max_hp 24,speed 90,moves `[咬(傷害 5), 咬(傷害 5), 嚎叫(延後 20%)]`
+- Add new file `data/encounters.json`    # 遭遇資料;key = 遭遇名稱,value = 敵人 id 清單(順序 = 平手時的行動順序)
+  - 3 encounters
+    - `"easy"` : `["slime", "goblin"]`
+    - `"wolf_goblin"` : `["wolf", "goblin"]`
+    - `"trio"` : `["slime", "goblin", "wolf"]`
+- Add new file `loader.py`    # 資料載入與驗證(純邏輯);格式錯誤一律在載入時丟 `ValueError` 並指出哪張卡、哪個欄位;`effects.py` 的執行期檢查保留,作為第二道防線。`load_encounters` 於 MVP 3 開始時追加(`%%writefile -a`)
+  - 4 constants
+    - `DATA_DIR` : Path    # 以模組檔案位置計算,不依賴工作目錄
+    - `_CARD_KEYS = {"name", "cost", "effects"}`    # 卡牌允許的欄位
+    - `_EFFECT_KEYS = {"type", "value", "name", "target"}`    # 效果允許的欄位
+    - `_ENEMY_KEYS = {"name", "max_hp", "speed", "moves"}`    # 敵人允許的欄位
+  - 11 functions
+    - `_is_int(x) -> bool`    # 底線表示內部使用
+      - return `True` if `x` is an `int` but not a `bool`    # `True` 不算整數
+    - `_is_number(x) -> bool`
+      - return `True` if `x` is an `int` or `float` but not a `bool`
+    - `_read_json(path) -> object`
+      - open with `encoding="utf-8"` and `json.load`
+      - raise `ValueError` with the file name if the JSON is invalid
+    - `_require_object(data, where) -> dict`
+      - raise `ValueError` if `data` is not a `dict`
+    - `_check_keys(data, allowed, where) -> None`
+      - raise `ValueError` if there are fields not in `allowed`    # 未知欄位也報錯,擋掉打錯字
+    - `validate_effect(effect, where) -> None`    # 檢查單一效果
+      - raise `ValueError` if there are unknown fields
+      - raise `ValueError` if `type` is not in `EFFECT_HANDLERS`    # 載入時就擋掉未知的效果類型
+      - raise `ValueError` if `target` is neither omitted nor `"self"`
+      - raise `ValueError` if `value` is not a positive integer
+      - raise `ValueError` if a `status` effect's `name` is not in `KNOWN_STATUSES`
+      - raise `ValueError` if a non-`status` effect has `name`
+      - raise `ValueError` if `delay` exceeds `SELF_DELAY_MAX` (`"target": "self"`) or `OTHER_DELAY_MAX`    # 上限常數從 `effects.py` 匯入,只有一份
+      - raise `ValueError` if `advance` is not `"target": "self"` or exceeds `SELF_ADVANCE_MAX`
+    - `validate_card(data, where) -> None`    # 檢查一張卡(或敵人招式)
+      - raise `ValueError` if there are unknown fields
+      - raise `ValueError` if `name` is not a non-empty `str`
+      - raise `ValueError` if `cost` is not an integer `>= 0`
+      - raise `ValueError` if `effects` is not a non-empty list
+      - call `validate_effect` on every effect    # 在整張卡改動任何狀態前就檢查完,解決多效果中途出錯的風險
+    - `load_cards(path=None) -> dict`    # 回傳 `{卡名: 卡牌資料 dict}`
+      - read `cards.json` and call `validate_card` on every card
+      - raise `ValueError` if the key does not equal `name`
+    - `load_decks(cards, path=None) -> dict`
+      - read `decks.json`
+      - raise `ValueError` if a card name is not in `cards`
+      - raise `ValueError` if a count is not a positive integer
+    - `load_enemies(path=None) -> dict`    # 回傳 `{id: 敵人資料 dict}`
+      - read `enemies.json` and check unknown fields
+      - raise `ValueError` if `name` is not a non-empty `str`
+      - raise `ValueError` if `max_hp` is not a positive integer
+      - raise `ValueError` if `speed` is not a number `> 0`
+      - raise `ValueError` if `moves` is not a non-empty list
+      - call `validate_card` on every move
+    - `load_encounters(enemies, path=None) -> dict`    # 遭遇的敵人 id 要對照 `enemies`
+      - read `encounters.json`
+      - raise `ValueError` if an encounter is not a non-empty list
+      - raise `ValueError` if an enemy id is not in `enemies`
+      - raise `ValueError` if an enemy id appears twice in one encounter    # 第一版不可同名,預覽分不出同名敵人;編號顯示做好後再放寬
+- Update `content.py`    # 1151215更新:資料改從 `data/*.json` 載入,只負責組成遊戲物件;對外名稱不變
+  - 10 constants    # 1151215更新:由 8 個增為 10 個
+    - `CARD_DATA` : dict of dict    # 1151215更新:改為 `load_cards()` 的結果(載入時已驗證)
+    - `CARDS` : dict of `Card`    # 由 `Card.from_dict` 建立;`Card` 是 frozen,可以安全共用
+    - `STARTER_DECK` : dict    # 1151215更新:改為 `load_decks(CARD_DATA)["starter"]`;共 10 張
+    - `ENEMY_DATA` : dict of dict    # 1151215更新:新增;`load_enemies()` 的結果
+    - `ENCOUNTER_DATA` : dict of list    # 1151215更新:新增;`load_encounters(ENEMY_DATA)` 的結果
+    - `SLIME_ATTACK` : Card    # 撞擊,6 傷害    # 1151215更新:改由 `_moves("slime")[0]` 取得
+    - `GOBLIN_ATTACK` : Card    # 匕首,4 傷害    # 1151215更新:改由 `_moves("goblin")[0]` 取得
+    - `GOBLIN_INTIMIDATE` : Card    # 威嚇,對玩家施加虛弱 2    # 1151215更新:改由 `_moves("goblin")[1]` 取得
+    - `WOLF_BITE` : Card    # 咬,5 傷害    # 1151215更新:改由 `_moves("wolf")[0]` 取得
+    - `WOLF_HOWL` : Card    # 嚎叫,玩家下次行動延後 20%    # 1151215更新:改由 `_moves("wolf")[2]` 取得;測試與舊程式沿用這些名稱
+  - 7 functions    # 1151215更新:由 4 個增為 7 個
+    - `make_starter_deck() -> list[Card]`
+      - create every card as an independent object    # `Deck` 以 `is` 辨識手牌,不能共用同一個物件
+    - `_moves(key) -> list[Card]`    # 1151215更新:新增;底線表示內部使用
+      - create new `Card` objects from the `moves` of the enemy `key`
+    - `make_enemy(key) -> Enemy`    # 1151215更新:新增;`Enemy` 的 `hp` 可變,每次都建立新物件,不可共用
+      - create an `Enemy` from `ENEMY_DATA[key]` with `moves`
+    - `make_encounter(name) -> list[Enemy]`    # 1151215更新:新增;順序 = 平手時的行動順序
+      - raise `ValueError` if `name` is not in `ENCOUNTER_DATA`
+      - create a fresh `Enemy` for every id in the encounter
+    - `make_slime() -> Enemy`    # 慢而肉:速度 60,血量 30    # 1151215更新:改呼叫 `make_enemy("slime")`
+    - `make_goblin() -> Enemy`    # 快而脆:速度 110,血量 18;招式循環:匕首、威嚇    # 1151215更新:改呼叫 `make_enemy("goblin")`
+    - `make_wolf() -> Enemy`    # 速度 90,血量 24;招式循環:咬、咬、嚎叫    # 1151215更新:改呼叫 `make_enemy("wolf")`
+- Add new file `run.py`    # 一趟 run(純邏輯):跨戰鬥保留玩家血量與牌組;只存「純資料」,每場戰鬥才建立 `Entity` 與 `Card`
+  - 2 constants
+    - `PLAYER_MAX_HP = 80`    # 玩家血量上限
+    - `PLAYER_SPEED = 100`    # 玩家速度
+  - A function
+    - `starter_deck_names() -> list[str]`    # 起始牌組的卡名清單(依 `decks.json` 展開張數)
+  - A class
+    - `Run` (dataclass)
+      - 6 attributes
+        - `max_hp` : int, default to `PLAYER_MAX_HP`    # 血量上限
+        - `speed` : int, default to `PLAYER_SPEED`    # 玩家速度
+        - `deck` : list of str    # 卡名清單,`default_factory=starter_deck_names`;存卡名不存物件,日後存檔直接序列化,升級卡可當另一張卡
+        - `post_battle_heal_percent` : int, default to `0`    # 戰後回血比例(%),之後由難度設定決定
+        - `hp` : int    # 當前血量;`field(init=False)`,初始 = `max_hp`
+        - `battles_won` : int    # 已贏的場數;`field(default=0, init=False)`
+      - 1 property and 5 methods
+        - `__post_init__() -> None`
+          - raise `ValueError` if `max_hp <= 0` or `speed <= 0`
+          - raise `ValueError` if `post_battle_heal_percent` is not in `0 <= x <= 100`
+          - raise `ValueError` if `deck` is empty
+          - raise `ValueError` if a card name in `deck` is not in `CARD_DATA`
+          - `deck = list(deck)`    # 複製,不與外部共用同一份清單
+          - `hp = max_hp`
+        - `is_over -> bool`    # `@property`
+          - return `hp <= 0`
+        - `make_player() -> Entity`    # 每場建立全新的玩家,沒有殘留狀態
+          - create `Entity("你", max_hp, speed)` and set its `hp` from the `Run`
+        - `make_deck(rng) -> Deck`    # 由卡名建立獨立的 `Card`
+        - `start_battle(enemies, rng) -> Battle`
+          - raise `RuntimeError` if the run is over
+          - return `Battle(make_player(), enemies, deck=make_deck(rng))`
+        - `finish_battle(battle) -> BattleResult`    # `Battle` 不認識 `Run`,由呼叫端呼叫
+          - raise `RuntimeError` if the battle is still ongoing
+          - if lost, `hp = 0` and return the result
+          - if won, `hp = min(max_hp, player.hp + max_hp * post_battle_heal_percent // 100)`    # 整數捨去,不超過 max_hp
+          - add 1 to `battles_won` and return the result
+- Update `cli.py` (in `ui/`)    # 1151215更新:新增 `play_run` 連續戰鬥;抽出 `_run_battle` 讓 `play()` 與 `play_run()` 共用
+  - 4 constants    # 1151215更新:由 3 個增為 4 個
+    - `EFFECT_LABELS` : dict    # 效果類型 -> 顯示名稱:`damage` 傷害、`heal` 回復、`delay` 延後、`advance` 提前
+    - `PERCENT_EFFECTS` : set    # 數值是百分比的效果(`delay`、`advance`),顯示時加 `%`
+    - `STATUS_LABELS` : dict    # 狀態名 -> 顯示名稱:`poison` 中毒、`vulnerable` 易傷、`weak` 虛弱;順序 = 顯示順序
+    - `DEFAULT_ENCOUNTERS = ["easy", "wolf_goblin", "trio"]`    # 1151215更新:新增;`play_run` 預設的遭遇順序,由簡到難
+  - 16 functions    # 1151215更新:由 14 個增為 16 個
+    - `format_unit(unit) -> str`
+      - format as `name(hp/max_hp)`
+      - append `[中毒3 易傷2]` style text if the unit has statuses    # 沒有狀態就和以前一樣
+    - `format_status(battle) -> str`    # 單行狀態,只列出存活單位,不代表行動順序
+      - show `now` (`float()` 轉換再顯示) and every living unit with `format_unit`
+    - `format_order(battle) -> str`    # 接下來的行動順序
+      - get `battle.preview_order()`
+      - return `"接下來:(無)"` if it is empty
+      - otherwise join unit names with `→`    # 只顯示名字,時間之後有需要再從 `preview_order` 取
+    - `_format_effects(card) -> str`    # 底線表示內部使用;由 `format_card` 拆出
+      - format each effect as label + value (+ `%` for `PERCENT_EFFECTS`) (+ `(自己)` if `"target": "self"`)
+      - use `施加` + status label for `status` effects
+    - `format_card(card) -> str`
+      - return `name(費cost):effects`
+    - `format_move(card) -> str`    # 敵人招式 `招式名(效果)`,例如 `撞擊(傷害6)`;敵人不花能量,不顯示費用
+    - `format_intents(battle) -> list[str]`
+      - one line per living enemy, showing its next move (`enemy.intent`) or `(無)`
+    - `format_enemy_action(actor, move, hp_lost) -> str`
+      - `"{actor} 使用 {move}"`, or `"{actor} 行動"` if `move` is `None`
+      - append `,你損失 N 血` only if `hp_lost > 0`
+    - `format_poison(unit, lost) -> str`
+      - `"{unit} 中毒,損失 N 血"`; append `,倒下了` if the unit is dead
+    - `_choose_target(battle, card, input_fn, print_fn) -> Entity | None`    # 底線表示內部使用
+      - return the only living enemy if the card does not need a target or only one enemy is alive
+      - otherwise ask the player to pick (list with `format_unit`), return `None` if cancelled
+    - `_has_playable_card(battle) -> bool`
+      - return whether any card in hand satisfies `battle.can_play`
+    - `_confirm_end_turn(input_fn) -> bool`    # 只有明確輸入 `y` / `yes` 才算確認
+    - `make_human_policy(input_fn=input, print_fn=print) -> function`    # 回傳的 policy 介面與 `greedy_policy` 相同
+      - print status, order and enemy intents each time    # 戰場資訊區
+      - print energy and hand after a blank line
+      - reject with `能量不足` if `card.cost > energy`
+      - reject with `本回合已使用過拉條` if `battle.can_play(card)` is `False`
+      - ask for confirmation if the player ends the turn while still having a playable card
+    - `_run_battle(battle, policy, print_fn) -> BattleResult`    # 1151215更新:新增;底線表示內部使用;由原本 `play()` 的迴圈抽出,`play()` 與 `play_run()` 共用
+      - read the next actor's `intent` with `preview_order(1, 1)` before `step`    # step 之後意圖已前進到下一招,所以要先記下
+      - run `battle.step(policy)` until the battle is over
+      - print `format_poison` if `last_poison_loss > 0`; print `format_enemy_action` only if the actor is still alive    # 死於中毒的敵人不行動
+      - print the result and return `battle.result`
+    - `play(seed=None, input_fn=input, print_fn=print) -> BattleResult`    # `input_fn` / `print_fn` 可注入,方便用假輸入測試
+      - build the player, a battle with the slime and the goblin, and the starter deck    # 1151215更新:戰鬥迴圈改呼叫 `_run_battle`
+      - return `_run_battle(battle, policy, print_fn)`
+    - `play_run(seed=None, encounters=None, input_fn=input, print_fn=print) -> Run`    # 1151215更新:新增;連續打多場,血量與牌組跨場保留;同一個 `rng` 貫穿整趟 run,同 seed 整趟可重現
+      - `encounters` defaults to `DEFAULT_ENCOUNTERS`
+      - for each encounter: print the header, `run.start_battle(make_encounter(name), rng)`, `_run_battle`, then `run.finish_battle(battle)`
+      - print the remaining hp after each win
+      - stop and print `Run 結束` if the player loses; print `通關` after all encounters are won
+      - return the `Run`    # 供呼叫端檢視結果
+- Add `test_loader.py`, `test_content_json.py`, `test_encounters.py`, `test_run.py` and `test_cli_run.py`
+ 
+---
+ 
+## 1151216
+ 
+- Add new file `data/rewards.json`    # 獎勵池資料;key = 池名,value = 卡名清單
+  - 1 pool
+    - `"common"` : 打擊、小刀、連擊、重擊、猛攻、包紮、回復、疾走、淬毒、破甲、震懾    # 全部 11 張卡
+- Update `loader.py`    # 1151216更新:新增獎勵池載入與驗證(`%%writefile -a` 追加)
+  - 4 constants
+    - `DATA_DIR` : Path    # 以模組檔案位置計算,不依賴工作目錄
+    - `_CARD_KEYS = {"name", "cost", "effects"}`    # 卡牌允許的欄位
+    - `_EFFECT_KEYS = {"type", "value", "name", "target"}`    # 效果允許的欄位
+    - `_ENEMY_KEYS = {"name", "max_hp", "speed", "moves"}`    # 敵人允許的欄位
+  - 12 functions    # 1151216更新:由 11 個增為 12 個;其餘不變
+    - `_is_int(x) -> bool`
+    - `_is_number(x) -> bool`
+    - `_read_json(path) -> object`
+    - `_require_object(data, where) -> dict`
+    - `_check_keys(data, allowed, where) -> None`
+    - `validate_effect(effect, where) -> None`
+    - `validate_card(data, where) -> None`
+    - `load_cards(path=None) -> dict`
+    - `load_decks(cards, path=None) -> dict`
+    - `load_enemies(path=None) -> dict`
+    - `load_encounters(enemies, path=None) -> dict`
+    - `load_rewards(cards, path=None) -> dict`    # 1151216更新:新增;回傳 `{池名: [卡名]}`
+      - read `rewards.json`
+      - raise `ValueError` if a pool is not a non-empty list
+      - raise `ValueError` if a card name is not in `cards`
+      - raise `ValueError` if a card appears twice in one pool
+- Update `content.py`    # 1151216更新:新增獎勵池資料
+  - 11 constants    # 1151216更新:由 10 個增為 11 個
+    - `CARD_DATA` : dict of dict    # `load_cards()` 的結果(載入時已驗證)
+    - `CARDS` : dict of `Card`    # 由 `Card.from_dict` 建立;`Card` 是 frozen,可以安全共用
+    - `STARTER_DECK` : dict    # `load_decks(CARD_DATA)["starter"]`;共 10 張
+    - `REWARD_DATA` : dict of list    # 1151216更新:新增;`load_rewards(CARD_DATA)` 的結果,目前只有 common
+    - `ENEMY_DATA` : dict of dict    # `load_enemies()` 的結果
+    - `ENCOUNTER_DATA` : dict of list    # `load_encounters(ENEMY_DATA)` 的結果
+    - `SLIME_ATTACK` : Card    # 撞擊
+    - `GOBLIN_ATTACK` : Card    # 匕首
+    - `GOBLIN_INTIMIDATE` : Card    # 威嚇
+    - `WOLF_BITE` : Card    # 咬
+    - `WOLF_HOWL` : Card    # 嚎叫
+  - 7 functions    # 不變
+    - `make_starter_deck() -> list[Card]`
+    - `_moves(key) -> list[Card]`
+    - `make_enemy(key) -> Enemy`
+    - `make_encounter(name) -> list[Enemy]`
+    - `make_slime() -> Enemy`
+    - `make_goblin() -> Enemy`
+    - `make_wolf() -> Enemy`
+- Update `run.py`    # 1151216更新:新增獎勵選牌(3 選 1、可跳過)
+  - 3 constants    # 1151216更新:由 2 個增為 3 個
+    - `PLAYER_MAX_HP = 80`    # 玩家血量上限
+    - `PLAYER_SPEED = 100`    # 玩家速度
+    - `REWARD_COUNT = 3`    # 1151216更新:新增;每次獎勵提供幾張(3 選 1)
+  - A function
+    - `starter_deck_names() -> list[str]`    # 起始牌組的卡名清單(依 `decks.json` 展開張數)
+  - A class
+    - `Run` (dataclass)
+      - 7 attributes    # 1151216更新:由 6 個增為 7 個
+        - `max_hp` : int, default to `PLAYER_MAX_HP`    # 血量上限
+        - `speed` : int, default to `PLAYER_SPEED`    # 玩家速度
+        - `deck` : list of str    # 卡名清單,`default_factory=starter_deck_names`
+        - `post_battle_heal_percent` : int, default to `0`    # 戰後回血比例(%)
+        - `hp` : int    # 當前血量;`field(init=False)`,初始 = `max_hp`
+        - `battles_won` : int    # 已贏的場數;`field(default=0, init=False)`
+        - `reward_offer` : list of str    # 1151216更新:新增;等待玩家處理的獎勵選項,`field(default_factory=list, init=False)`;空清單 = 沒有待處理的獎勵
+      - 1 property and 8 methods    # 1151216更新:由 5 methods 增為 8 methods
+        - `__post_init__() -> None`    # 不變
+        - `is_over -> bool`    # `@property`
+        - `make_player() -> Entity`
+        - `make_deck(rng) -> Deck`
+        - `start_battle(enemies, rng) -> Battle`
+        - `finish_battle(battle) -> BattleResult`
+        - `offer_rewards(rng, pool="common") -> list[str]`    # 1151216更新:新增
+          - raise `RuntimeError` if the run is over
+          - raise `RuntimeError` if the previous offer is not handled yet    # 防止一直重抽
+          - raise `ValueError` if `pool` is not in `REWARD_DATA`
+          - `reward_offer = rng.sample(names, min(REWARD_COUNT, len(names)))`    # 同一次不重複;池子不足就有幾張給幾張
+          - return a copy of `reward_offer`
+        - `take_reward(name) -> None`    # 1151216更新:新增
+          - raise `RuntimeError` if there is no pending offer
+          - raise `ValueError` if `name` is not in `reward_offer`    # 只接受剛提供的選項
+          - append `name` to `deck` and clear `reward_offer`
+        - `skip_reward() -> None`    # 1151216更新:新增;跳過獎勵,避免稀釋牌組
+          - raise `RuntimeError` if there is no pending offer
+          - clear `reward_offer`
+- Update `cli.py` (in `ui/`)    # 1151216更新:戰勝後選獎勵牌;`play_run` 新增 `policy` 參數
+  - 4 constants    # 不變
+    - `EFFECT_LABELS` : dict
+    - `PERCENT_EFFECTS` : set
+    - `STATUS_LABELS` : dict
+    - `DEFAULT_ENCOUNTERS = ["easy", "wolf_goblin", "trio"]`
+  - 17 functions    # 1151216更新:由 16 個增為 17 個
+    - `format_unit(unit) -> str`
+    - `format_status(battle) -> str`
+    - `format_order(battle) -> str`
+    - `_format_effects(card) -> str`
+    - `format_card(card) -> str`
+    - `format_move(card) -> str`
+    - `format_intents(battle) -> list[str]`
+    - `format_enemy_action(actor, move, hp_lost) -> str`
+    - `format_poison(unit, lost) -> str`
+    - `_choose_target(battle, card, input_fn, print_fn) -> Entity | None`
+    - `_has_playable_card(battle) -> bool`
+    - `_confirm_end_turn(input_fn) -> bool`
+    - `make_human_policy(input_fn=input, print_fn=print) -> function`
+    - `_run_battle(battle, policy, print_fn) -> BattleResult`    # `play()` 與 `play_run()` 共用
+      - print `—— 你的回合結束 ——` after the player's action, and a blank line before each enemy action
+      - print the final status and result
+    - `_choose_reward(run, rng, input_fn, print_fn) -> str | None`    # 1151216更新:新增;底線表示內部使用
+      - get the offer from `run.offer_rewards(rng)` and list each card with `format_card`
+      - `0` : call `run.skip_reward()` and return `None`
+      - a valid number : call `run.take_reward(name)` and return `name`
+      - ask again on invalid input
+    - `play(seed=None, input_fn=input, print_fn=print) -> BattleResult`
+    - `play_run(seed=None, encounters=None, input_fn=input, print_fn=print, policy=None) -> Run`    # 1151216更新:新增 `policy` 參數與獎勵選牌
+      - `policy` defaults to `make_human_policy(input_fn, print_fn)`    # 測試與模擬可傳入自動策略
+      - call `_choose_reward` after each win, except the last battle
+      - 同一個 `rng` 用於洗牌與抽獎勵,同 seed 整趟可重現
+- Add `test_rewards.py` and `test_cli_rewards.py`
+ 
+---
+ 
+## 1151217
+ 
+- Add new file `data/maps.json`    # 地圖資料;地圖名 -> 層清單 -> 節點清單(同一層有 2 個節點 = 二選一)
+  - 1 map
+    - `"act1"` : 4 層    # 戰鬥 easy → 戰鬥 wolf_goblin → 休息 / 精英 trio → 戰鬥 wolf_goblin
+- Update `loader.py`    # 1151217更新:新增地圖載入與驗證(`%%writefile -a` 追加)
+  - 6 constants    # 1151217更新:由 4 個增為 6 個
+    - `DATA_DIR` : Path
+    - `_CARD_KEYS = {"name", "cost", "effects"}`
+    - `_EFFECT_KEYS = {"type", "value", "name", "target"}`
+    - `_ENEMY_KEYS = {"name", "max_hp", "speed", "moves"}`
+    - `NODE_TYPES = ("battle", "elite", "rest")`    # 1151217更新:新增;節點類型
+    - `MAX_CHOICES = 2`    # 1151217更新:新增;每層最多幾個節點可選
+  - 14 functions    # 1151217更新:由 12 個增為 14 個;其餘不變
+    - `_is_int(x) -> bool`
+    - `_is_number(x) -> bool`
+    - `_read_json(path) -> object`
+    - `_require_object(data, where) -> dict`
+    - `_check_keys(data, allowed, where) -> None`
+    - `validate_effect(effect, where) -> None`
+    - `validate_card(data, where) -> None`
+    - `load_cards(path=None) -> dict`
+    - `load_decks(cards, path=None) -> dict`
+    - `load_enemies(path=None) -> dict`
+    - `load_encounters(enemies, path=None) -> dict`
+    - `load_rewards(cards, path=None) -> dict`
+    - `_validate_node(node, encounters, where) -> None`    # 1151217更新:新增;檢查單一地圖節點
+      - raise `ValueError` if `node` is not a `dict`
+      - raise `ValueError` if `type` is not in `NODE_TYPES`
+      - a `rest` node only allows `type`    # 多寫 `encounter` 視為打錯資料
+      - other nodes only allow `type` and `encounter`
+      - raise `ValueError` if `encounter` does not exist
+    - `load_maps(encounters, path=None) -> dict`    # 1151217更新:新增;回傳 `{地圖名: [層, ...]}`
+      - read `maps.json`
+      - raise `ValueError` if a map is not a non-empty list
+      - raise `ValueError` if a layer does not have 1 to `MAX_CHOICES` nodes
+      - call `_validate_node` on every node
+      - raise `ValueError` if the last layer has a `rest` node    # 通關條件是打贏最後一場
+- Update `content.py`    # 1151217更新:新增地圖資料
+  - 12 constants    # 1151217更新:由 11 個增為 12 個
+    - `CARD_DATA` : dict of dict
+    - `CARDS` : dict of `Card`
+    - `STARTER_DECK` : dict
+    - `REWARD_DATA` : dict of list
+    - `ENEMY_DATA` : dict of dict
+    - `ENCOUNTER_DATA` : dict of list
+    - `MAP_DATA` : dict of list    # 1151217更新:新增;`load_maps(ENCOUNTER_DATA)` 的結果
+    - `SLIME_ATTACK` : Card
+    - `GOBLIN_ATTACK` : Card
+    - `GOBLIN_INTIMIDATE` : Card
+    - `WOLF_BITE` : Card
+    - `WOLF_HOWL` : Card
+  - 7 functions    # 不變
+    - `make_starter_deck() -> list[Card]`
+    - `_moves(key) -> list[Card]`
+    - `make_enemy(key) -> Enemy`
+    - `make_encounter(name) -> list[Enemy]`
+    - `make_slime() -> Enemy`
+    - `make_goblin() -> Enemy`
+    - `make_wolf() -> Enemy`
+- Update `run.py`    # 1151217更新:新增地圖進度與休息節點
+  - 5 constants    # 1151217更新:由 3 個增為 5 個
+    - `PLAYER_MAX_HP = 80`
+    - `PLAYER_SPEED = 100`
+    - `REWARD_COUNT = 3`
+    - `DEFAULT_MAP = "act1"`    # 1151217更新:新增
+    - `REST_HEAL_PERCENT = 30`    # 1151217更新:新增;休息回復的血量比例(%)
+  - A function
+    - `starter_deck_names() -> list[str]`
+  - A class
+    - `Run` (dataclass)    # 只存純資料(血量、卡名清單、地圖進度)
+      - 9 attributes    # 1151217更新:由 7 個增為 9 個
+        - `max_hp` : int, default to `PLAYER_MAX_HP`
+        - `speed` : int, default to `PLAYER_SPEED`
+        - `deck` : list of str
+        - `post_battle_heal_percent` : int, default to `0`
+        - `map_name` : str, default to `DEFAULT_MAP`    # 1151217更新:新增
+        - `hp` : int
+        - `battles_won` : int
+        - `node_index` : int    # 1151217更新:新增;目前在第幾層(從 0 起算),`field(default=0, init=False)`
+        - `reward_offer` : list of str
+      - 2 properties and 11 methods    # 1151217更新:新增 `is_cleared`、`current_choices`、`advance_node`、`rest`
+        - `__post_init__() -> None`
+          - 原有檢查不變
+          - raise `ValueError` if `map_name` is not in `MAP_DATA`    # 1151217更新:新增
+        - `is_over -> bool`    # `@property`
+        - `is_cleared -> bool`    # 1151217更新:新增;`@property`;所有層都走完 = 通關
+        - `current_choices() -> list[dict]`    # 1151217更新:新增
+          - raise `RuntimeError` if the map is cleared
+          - return copies of the nodes in the current layer    # 避免呼叫端改到共用的地圖資料
+        - `advance_node() -> None`    # 1151217更新:新增;前進到下一層
+          - raise `RuntimeError` if the run is over, the map is cleared or a reward is pending
+          - `node_index += 1`
+        - `rest() -> int`    # 1151217更新:新增;回血與前進綁在一起,同一個休息點不能重複使用
+          - raise `RuntimeError` if the run is over or a reward is pending
+          - raise `RuntimeError` if the current layer has no `rest` node
+          - `restored = min(max_hp * REST_HEAL_PERCENT // 100, max_hp - hp)`
+          - add `restored` to `hp`, call `advance_node()` and return `restored`
+        - `make_player() -> Entity`
+        - `make_deck(rng) -> Deck`
+        - `start_battle(enemies, rng) -> Battle`
+        - `finish_battle(battle) -> BattleResult`
+        - `offer_rewards(rng, pool="common") -> list[str]`
+        - `take_reward(name) -> None`
+        - `skip_reward() -> None`
+- Update `cli.py` (in `ui/`)    # 1151217更新:`play_run` 改為照地圖走、可選路線
+  - 4 constants    # 1151217更新:移除 `DEFAULT_ENCOUNTERS`,新增 `NODE_LABELS`
+    - `EFFECT_LABELS` : dict
+    - `PERCENT_EFFECTS` : set
+    - `STATUS_LABELS` : dict
+    - `NODE_LABELS` : dict    # 1151217更新:新增;`battle` 戰鬥、`elite` 精英、`rest` 休息
+  - 20 functions    # 1151217更新:由 17 個增為 20 個
+    - `format_unit(unit) -> str`
+    - `format_status(battle) -> str`
+    - `format_order(battle) -> str`
+    - `_format_effects(card) -> str`
+    - `format_card(card) -> str`
+    - `format_move(card) -> str`
+    - `format_intents(battle) -> list[str]`
+    - `format_enemy_action(actor, move, hp_lost) -> str`
+    - `format_poison(unit, lost) -> str`
+    - `_choose_target(battle, card, input_fn, print_fn) -> Entity | None`
+    - `_has_playable_card(battle) -> bool`
+    - `_confirm_end_turn(input_fn) -> bool`
+    - `make_human_policy(input_fn=input, print_fn=print) -> function`
+    - `_run_battle(battle, policy, print_fn) -> BattleResult`
+    - `_choose_reward(run, rng, input_fn, print_fn) -> str | None`
+    - `format_node(node) -> str`    # 1151217更新:新增
+      - return `休息` for a `rest` node
+      - otherwise return the type label and enemy names, e.g. `戰鬥:史萊姆、哥布林`
+    - `format_map(run) -> str`    # 1151217更新:新增;一行地圖
+      - finished layers show `✓`, the current layer is wrapped in `[ ]`, choices are joined with `/`
+    - `_choose_node(run, input_fn, print_fn) -> dict`    # 1151217更新:新增;底線表示內部使用
+      - return the only node if there is one choice
+      - otherwise show hp and the choices, ask until the input is valid
+    - `play(seed=None, input_fn=input, print_fn=print) -> BattleResult`
+    - `play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print, policy=None) -> Run`    # 1151217更新:`encounters` 參數改為 `map_name`
+      - loop until `run.is_cleared`: print `format_map`, then `_choose_node`
+      - `rest` node : call `run.rest()` (會自己前進) and print the restored hp
+      - `battle` / `elite` node : fight, `run.finish_battle`, stop if lost, `run.advance_node()`
+      - call `_choose_reward` unless the map is cleared    # 最後一層不給獎勵
+      - `policy` 只負責戰鬥出牌;選路線與獎勵仍透過 `input_fn`
+- Add `test_maps.py`, `test_run_map.py`, `test_rest.py` and `test_cli_map.py`
+- Update `test_cli_run.py`    # 1151217更新:改用兩層的測試地圖,不受正式地圖內容調整影響
+- Update `test_cli_rewards.py`    # 1151217更新:用 Python 腳本改寫,`encounters=["easy", "easy"]` 改為 `map_name="test"` 的測試地圖
+ 
