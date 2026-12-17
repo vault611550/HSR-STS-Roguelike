@@ -14,7 +14,7 @@ def write(tmp_path, obj):
 
 
 def test_real_encounters_reference_existing_enemies():
-    assert set(ENCOUNTER_DATA) == {"easy", "wolf_goblin", "trio"}
+    assert set(ENCOUNTER_DATA) == {"easy", "wolf_goblin", "trio", "boss_wolf_king"}
     for ids in ENCOUNTER_DATA.values():
         assert set(ids) <= set(ENEMY_DATA)
 

@@ -19,5 +19,17 @@
       {"name": "咬", "cost": 0, "effects": [{"type": "damage", "value": 5}]},
       {"name": "嚎叫", "cost": 0, "effects": [{"type": "delay", "value": 20}]}
     ]
+  },
+  "wolf_king": {
+    "name": "狼王", "max_hp": 112, "speed": 80,
+    "moves": [
+      {"name": "撕咬", "cost": 0, "effects": [{"type": "damage", "value": 12}]},
+      {"name": "震天嚎叫", "cost": 0, "effects": [
+        {"type": "delay", "value": 30},
+        {"type": "status", "name": "weak", "value": 1}
+      ]},
+      {"name": "撕咬", "cost": 0, "effects": [{"type": "damage", "value": 12}]},
+      {"name": "猛撲", "cost": 0, "effects": [{"type": "damage", "value": 20}]}
+    ]
   }
 }

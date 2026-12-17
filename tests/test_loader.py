@@ -25,7 +25,7 @@ def test_real_data_files_load():
     enemies = load_enemies()
     assert len(cards) == 11
     assert sum(decks["starter"].values()) == 10
-    assert set(enemies) == {"slime", "goblin", "wolf"}
+    assert set(enemies) == {"slime", "goblin", "wolf", "wolf_king"}
 
 
 BAD_EFFECTS = [
