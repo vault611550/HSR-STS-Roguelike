@@ -1,19 +1,21 @@
 """一趟 run(純邏輯):跨戰鬥保留玩家血量與牌組。core/ 內不得有 print / input。
 
-Run 只存「純資料」(血量、卡名清單),每場戰鬥才建立 Entity 與 Card 物件:
+Run 只存「純資料」(血量、卡名清單、地圖進度),每場戰鬥才建立 Entity 與 Card 物件:
 狀態不會殘留到下一場,MVP 4 存檔也只需序列化這些資料。"""
 import random
 from dataclasses import dataclass, field
 
 from core.battle import Battle, BattleResult
 from core.card import Card
-from core.content import CARD_DATA, REWARD_DATA, STARTER_DECK
+from core.content import CARD_DATA, MAP_DATA, REWARD_DATA, STARTER_DECK
 from core.deck import Deck
 from core.entity import Entity
 
 PLAYER_MAX_HP = 80
 PLAYER_SPEED = 100
 REWARD_COUNT = 3   # 每次獎勵提供幾張(3 選 1)
+DEFAULT_MAP = "act1"
+REST_HEAL_PERCENT = 30   # 休息回復的血量比例(%)
 
 
 def starter_deck_names() -> list[str]:
@@ -27,8 +29,10 @@ class Run:
     speed: int = PLAYER_SPEED
     deck: list[str] = field(default_factory=starter_deck_names)   # 卡名清單
     post_battle_heal_percent: int = 0   # 戰後回血比例(%,之後由難度設定決定)
+    map_name: str = DEFAULT_MAP
     hp: int = field(init=False)
     battles_won: int = field(default=0, init=False)
+    node_index: int = field(default=0, init=False)   # 目前在第幾層(從 0 起算)
     # 目前等待玩家處理的獎勵選項(卡名);空清單 = 沒有待處理的獎勵
     reward_offer: list[str] = field(default_factory=list, init=False)
 
@@ -42,12 +46,54 @@ class Run:
         for name in self.deck:
             if name not in CARD_DATA:
                 raise ValueError(f"牌組中有未知的卡牌:{name!r}")
+        if self.map_name not in MAP_DATA:
+            raise ValueError(f"未知的地圖:{self.map_name!r}")
         self.deck = list(self.deck)   # 複製,不與外部共用同一份清單
         self.hp = self.max_hp
 
     @property
     def is_over(self) -> bool:
         return self.hp <= 0
+
+    # ---- 地圖進度 ----
+
+    @property
+    def is_cleared(self) -> bool:
+        """所有層都走完 = 通關。"""
+        return self.node_index >= len(MAP_DATA[self.map_name])
+
+    def current_choices(self) -> list[dict]:
+        """目前這層可選的節點。回傳複本,避免呼叫端改到共用的地圖資料。"""
+        if self.is_cleared:
+            raise RuntimeError("地圖已經走完")
+        return [dict(node) for node in MAP_DATA[self.map_name][self.node_index]]
+
+    def advance_node(self) -> None:
+        """目前節點處理完畢,前進到下一層。"""
+        if self.is_over:
+            raise RuntimeError("這趟 run 已經結束")
+        if self.is_cleared:
+            raise RuntimeError("地圖已經走完")
+        if self.reward_offer:
+            raise RuntimeError("獎勵尚未處理")
+        self.node_index += 1
+
+    def rest(self) -> int:
+        """在休息節點回血並前進到下一層,回傳實際回復量。
+        回血與前進綁在一起,同一個休息點才不能重複使用。"""
+        if self.is_over:
+            raise RuntimeError("這趟 run 已經結束")
+        if self.reward_offer:
+            raise RuntimeError("獎勵尚未處理")
+        if not any(node["type"] == "rest" for node in self.current_choices()):
+            raise RuntimeError("目前這層沒有休息節點")
+        heal = self.max_hp * REST_HEAL_PERCENT // 100
+        restored = min(heal, self.max_hp - self.hp)
+        self.hp += restored
+        self.advance_node()
+        return restored
+
+    # ---- 戰鬥 ----
 
     def make_player(self) -> Entity:
         """每場戰鬥建立全新的玩家 Entity(沒有殘留狀態),血量取自 Run。"""

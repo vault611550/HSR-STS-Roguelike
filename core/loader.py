@@ -175,3 +175,49 @@ def load_rewards(cards: dict, path=None) -> dict:
                 raise ValueError(f"{where}:卡牌 {name!r} 重複出現")
             seen.add(name)
     return raw
+
+
+# ---------- 地圖 ----------
+NODE_TYPES = ("battle", "elite", "rest")
+MAX_CHOICES = 2  # 每層最多幾個節點可選
+
+
+def _validate_node(node, encounters, where) -> None:
+    """檢查單一地圖節點"""
+    _require_object(node, where)
+    node_type = node.get("type")
+    if node_type not in NODE_TYPES:
+        raise ValueError(f"{where}: 未知的節點類型 {node_type!r}")
+
+    # 休息節點沒有遭遇,多寫 encounter 視為打錯資料
+    if node_type == "rest":
+        _check_keys(node, {"type"}, where)
+        return
+
+    _check_keys(node, {"type", "encounter"}, where)
+    encounter = node.get("encounter")
+    if not isinstance(encounter, str) or encounter not in encounters:
+        raise ValueError(f"{where}: 不存在的遭遇 {encounter!r}")
+
+
+def load_maps(encounters, path=None) -> dict:
+    """回傳 {地圖名: [層, ...]},每層是節點 dict 的清單"""
+    path = DATA_DIR / "maps.json" if path is None else path
+    maps = _require_object(_read_json(path), "maps.json")
+
+    for name, layers in maps.items():
+        if not isinstance(layers, list) or not layers:
+            raise ValueError(f"地圖 {name}: 必須是非空清單")
+
+        for i, layer in enumerate(layers):
+            where = f"地圖 {name} 第 {i + 1} 層"
+            if not isinstance(layer, list) or not 1 <= len(layer) <= MAX_CHOICES:
+                raise ValueError(f"{where}: 節點數必須是 1~{MAX_CHOICES}")
+            for node in layer:
+                _validate_node(node, encounters, where)
+
+        # 通關條件是打贏最後一場,所以最後一層不能休息
+        if any(node["type"] == "rest" for node in layers[-1]):
+            raise ValueError(f"地圖 {name}: 最後一層不可有休息節點")
+
+    return maps

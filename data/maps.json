@@ -1,0 +1,8 @@
+{
+  "act1": [
+    [{"type": "battle", "encounter": "easy"}],
+    [{"type": "battle", "encounter": "wolf_goblin"}],
+    [{"type": "rest"}, {"type": "elite", "encounter": "trio"}],
+    [{"type": "battle", "encounter": "wolf_goblin"}]
+  ]
+}
