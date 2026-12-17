@@ -31,9 +31,9 @@ def test_format_node_shows_enemy_names():
 
 def test_format_map_marks_progress():
     run = Run()
-    assert format_map(run) == "地圖:[戰鬥] → 戰鬥 → 休息/精英 → 戰鬥"
+    assert format_map(run) == "地圖:[戰鬥] → 戰鬥 → 休息/精英 → 戰鬥 → 休息 → Boss"
     run.advance_node()
-    assert format_map(run) == "地圖:✓ → [戰鬥] → 休息/精英 → 戰鬥"
+    assert format_map(run) == "地圖:✓ → [戰鬥] → 休息/精英 → 戰鬥 → 休息 → Boss"
 
 
 def test_single_choice_needs_no_input():

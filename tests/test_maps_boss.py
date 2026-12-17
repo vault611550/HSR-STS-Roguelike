@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from core.content import MAP_DATA
 from core.loader import load_maps
 
 # 測試用的假遭遇:load_maps 只需要知道名稱存在
@@ -32,3 +33,8 @@ def test_invalid_boss_node(tmp_path, layers):
     path = write_map(tmp_path, layers)
     with pytest.raises(ValueError):
         load_maps(ENCOUNTERS, path)
+
+def test_act1_ends_with_rest_then_boss():
+    layers = MAP_DATA["act1"]
+    assert [n["type"] for n in layers[-2]] == ["rest"]
+    assert [n["type"] for n in layers[-1]] == ["boss"]
