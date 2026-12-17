@@ -13,7 +13,7 @@ from core.targeting import needs_target
 EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後", "advance": "提前"}
 PERCENT_EFFECTS = {"delay", "advance"}   # 數值是百分比的效果,顯示時加 %
 STATUS_LABELS = {"poison": "中毒", "vulnerable": "易傷", "weak": "虛弱"}   # 順序 = 顯示順序
-NODE_LABELS = {"battle": "戰鬥", "elite": "精英", "rest": "休息"}
+NODE_LABELS = {"battle": "戰鬥", "elite": "精英", "rest": "休息", "boss": "Boss"}
 
 
 def format_unit(unit) -> str:
