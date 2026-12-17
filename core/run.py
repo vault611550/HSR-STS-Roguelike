@@ -15,6 +15,7 @@ PLAYER_MAX_HP = 80
 PLAYER_SPEED = 100
 REWARD_COUNT = 3   # 每次獎勵提供幾張(3 選 1)
 DEFAULT_MAP = "act1"
+REST_HEAL_PERCENT = 30   # 休息回復的血量比例(%)
 
 
 def starter_deck_names() -> list[str]:
@@ -76,6 +77,21 @@ class Run:
         if self.reward_offer:
             raise RuntimeError("獎勵尚未處理")
         self.node_index += 1
+
+    def rest(self) -> int:
+        """在休息節點回血並前進到下一層,回傳實際回復量。
+        回血與前進綁在一起,同一個休息點才不能重複使用。"""
+        if self.is_over:
+            raise RuntimeError("這趟 run 已經結束")
+        if self.reward_offer:
+            raise RuntimeError("獎勵尚未處理")
+        if not any(node["type"] == "rest" for node in self.current_choices()):
+            raise RuntimeError("目前這層沒有休息節點")
+        heal = self.max_hp * REST_HEAL_PERCENT // 100
+        restored = min(heal, self.max_hp - self.hp)
+        self.hp += restored
+        self.advance_node()
+        return restored
 
     # ---- 戰鬥 ----
 
