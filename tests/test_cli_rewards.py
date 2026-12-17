@@ -1,4 +1,5 @@
 import random
+from core.content import MAP_DATA
 from core.policies import greedy_policy
 from core.run import Run
 from ui.cli import _choose_reward, play_run
@@ -35,9 +36,11 @@ def test_choose_reward_rejects_invalid_input_then_retries():
     assert len(run.deck) == 11
 
 
-def test_reward_offered_after_each_win_except_the_last():
+def test_reward_offered_after_each_win_except_the_last(monkeypatch):
+    battle = {"type": "battle", "encounter": "easy"}
+    monkeypatch.setitem(MAP_DATA, "test", [[battle], [battle]])
     lines = []
-    run = play_run(seed=0, encounters=["easy", "easy"],
+    run = play_run(seed=0, map_name="test",
                    input_fn=lambda prompt="": "1", print_fn=lines.append,
                    policy=greedy_policy)
     assert run.battles_won == 2

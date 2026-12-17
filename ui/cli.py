@@ -2,17 +2,18 @@
 import random
 
 from core.battle import Battle, BattleResult
-from core.content import (CARDS, make_encounter, make_goblin, make_slime,
+from core.content import (CARDS, ENCOUNTER_DATA, ENEMY_DATA, MAP_DATA,
+                          make_encounter, make_goblin, make_slime,
                           make_starter_deck)
 from core.deck import Deck
 from core.entity import Entity
-from core.run import Run
+from core.run import DEFAULT_MAP, Run
 from core.targeting import needs_target
 
 EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後", "advance": "提前"}
 PERCENT_EFFECTS = {"delay", "advance"}   # 數值是百分比的效果,顯示時加 %
 STATUS_LABELS = {"poison": "中毒", "vulnerable": "易傷", "weak": "虛弱"}   # 順序 = 顯示順序
-DEFAULT_ENCOUNTERS = ["easy", "wolf_goblin", "trio"]   # 由簡到難
+NODE_LABELS = {"battle": "戰鬥", "elite": "精英", "rest": "休息"}
 
 
 def format_unit(unit) -> str:
@@ -210,6 +211,44 @@ def _choose_reward(run, rng, input_fn, print_fn):
         print_fn("無效的編號")
 
 
+def format_node(node) -> str:
+    """節點說明:休息,或類型加上敵人名稱。"""
+    label = NODE_LABELS[node["type"]]
+    if node["type"] == "rest":
+        return label
+    enemies = "、".join(ENEMY_DATA[key]["name"]
+                       for key in ENCOUNTER_DATA[node["encounter"]])
+    return f"{label}:{enemies}"
+
+
+def format_map(run) -> str:
+    """一行地圖:走過的層顯示 ✓,目前這層加 [ ],二選一用 / 分隔。"""
+    parts = []
+    for i, layer in enumerate(MAP_DATA[run.map_name]):
+        text = "/".join(NODE_LABELS[node["type"]] for node in layer)
+        if i < run.node_index:
+            text = "✓"
+        elif i == run.node_index:
+            text = f"[{text}]"
+        parts.append(text)
+    return "地圖:" + " → ".join(parts)
+
+
+def _choose_node(run, input_fn, print_fn) -> dict:
+    """回傳要走的節點。只有一個選項時自動決定。"""
+    choices = run.current_choices()
+    if len(choices) == 1:
+        return choices[0]
+    print_fn(f"血量 {run.hp}/{run.max_hp},請選擇路線:")
+    for i, node in enumerate(choices, 1):
+        print_fn(f"  {i}. {format_node(node)}")
+    while True:
+        raw = input_fn("選擇路線編號:").strip()
+        if raw.isdigit() and 1 <= int(raw) <= len(choices):
+            return choices[int(raw) - 1]
+        print_fn("無效的編號")
+
+
 def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
     """玩一場。seed=None 為隨機;給固定數字可重現同一副洗牌(除錯用)。"""
     rng = random.Random(seed)
@@ -220,29 +259,40 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
     return _run_battle(battle, policy, print_fn)
 
 
-def play_run(seed=None, encounters=None, input_fn=input, print_fn=print,
+def play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print,
              policy=None) -> Run:
-    """連續打多場戰鬥,血量與牌組跨場保留;每場勝利(最後一場除外)後選一張獎勵牌。
-    打輸即結束;回傳 Run 供檢視結果。同一個 rng 貫穿整趟 run(洗牌與抽獎勵都用它),
-    同 seed 整趟可重現。policy 預設為人類操作,測試與模擬可傳入自動策略。"""
+    """沿著地圖走一趟 run:戰鬥 / 精英 / 休息,血量與牌組跨層保留。
+    每場勝利(最後一層除外)後選一張獎勵牌,打輸即結束;回傳 Run 供檢視結果。
+    同一個 rng 貫穿整趟 run,同 seed 且同樣的選擇可完整重現。
+    policy 只負責戰鬥出牌(預設人類操作);選路線與獎勵仍透過 input_fn。"""
     rng = random.Random(seed)
-    names = list(encounters) if encounters is not None else list(DEFAULT_ENCOUNTERS)
-    run = Run()
+    run = Run(map_name=map_name)
     if policy is None:
         policy = make_human_policy(input_fn, print_fn)
+    total = len(MAP_DATA[run.map_name])
 
-    for number, name in enumerate(names, 1):
+    while not run.is_cleared:
+        floor = run.node_index + 1
         print_fn("")
-        print_fn(f"===== 第 {number}/{len(names)} 場:{name} =====")
-        battle = run.start_battle(make_encounter(name), rng)
+        print_fn(format_map(run))
+        node = _choose_node(run, input_fn, print_fn)
+        print_fn(f"===== 第 {floor}/{total} 層:{format_node(node)} =====")
+
+        if node["type"] == "rest":
+            restored = run.rest()   # rest() 會自己前進到下一層
+            print_fn(f"休息回復 {restored} 血,目前 {run.hp}/{run.max_hp}")
+            continue
+
+        battle = run.start_battle(make_encounter(node["encounter"]), rng)
         result = _run_battle(battle, policy, print_fn)
         run.finish_battle(battle)
         if result is BattleResult.LOST:
             print_fn("")
-            print_fn(f"Run 結束:在第 {number} 場倒下(共贏 {run.battles_won} 場)")
+            print_fn(f"Run 結束:在第 {floor} 層倒下(共贏 {run.battles_won} 場)")
             return run
         print_fn(f"剩餘血量 {run.hp}/{run.max_hp}")
-        if number < len(names):   # 最後一場已通關,不給獎勵
+        run.advance_node()
+        if not run.is_cleared:   # 最後一層已通關,不給獎勵
             _choose_reward(run, rng, input_fn, print_fn)
 
     print_fn("")
