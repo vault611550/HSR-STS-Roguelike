@@ -266,3 +266,28 @@ def load_relics(path=None):
 
         relics[key] = data
     return relics
+
+
+def load_relic_pools(relics, path=None):
+    """載入遺物池,回傳 {池名: [遺物名]}。
+
+    relics 是 load_relics() 的結果,用來確認池內的遺物名稱都存在。
+    """
+    if path is None:
+        path = DATA_DIR / "relic_pools.json"
+    data = _require_object(_read_json(path), "relic_pools.json")
+
+    pools = {}
+    for pool_name, names in data.items():
+        where = f"relic_pools.json 的池 {pool_name!r}"
+        if not isinstance(names, list) or not names:
+            raise ValueError(f"{where} 必須是非空清單")
+        seen = set()
+        for name in names:
+            if not isinstance(name, str) or name not in relics:
+                raise ValueError(f"{where} 有不存在的遺物:{name!r}")
+            if name in seen:
+                raise ValueError(f"{where} 有重複的遺物:{name!r}")
+            seen.add(name)
+        pools[pool_name] = list(names)  # 複製,不與讀入的資料共用
+    return pools
