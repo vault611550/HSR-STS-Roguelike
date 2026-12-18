@@ -1,12 +1,12 @@
 # PROGRESS.md
  
 > 最後更新:2026-12-18
-> 目前階段:MVP 4 進行中;4-1 Boss 已 merge,4-2 遺物與事件匯流排已完成(分支 `feature/relic-trigger`,待發 PR),下一步 4-3(遺物取得)
+> 目前階段:MVP 4 進行中;4-1 Boss、4-2 遺物與事件匯流排已 merge(PR #10),4-3 遺物取得進行中(分支 `feature/relic-reward`,程式已寫完,待確認最後一步測試、跑精英 vs 休息模擬、發 PR),下一步 4-4(存檔 / 讀檔)
 
 ## 一、專案摘要
  
-HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發(目前只能用 `play_run(relics=[...])` 試玩,取得方式在 4-3)。
- 
+HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物、遺物池資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發。**打贏精英會從 elite 遺物池隨機獲得 1 個未擁有的遺物(先遺物、後卡牌獎勵)**;`play_run(relics=[...])` 仍可指定起始遺物試玩。
+
 ## 二、MVP 進度
  
 | 階段 | 目標 | 狀態 | 完成日期 |
@@ -23,8 +23,8 @@ MVP 4 子項目(依序):
 | 子項目 | 狀態 |
 |---|---|
 | 4-1 Boss(boss 節點、狼王、6 層地圖) | ✅ 完成 |
-| 4-2 內部觸發機制 + 2~3 個遺物 | ✅ 完成(待 PR merge) |
-| 4-3 遺物取得(打贏精英拿遺物) | ⬜ |
+| 4-2 內部觸發機制 + 2~3 個遺物 | ✅ 完成(PR #10 已 merge) |
+| 4-3 遺物取得(打贏精英拿遺物) | 🔄 進行中(資料、載入、`grant_relic`、CLI 接線已寫完;待確認最後一步測試、跑模擬、發 PR) |
 | 4-4 存檔/讀檔(`Run` 轉 JSON,節點之間存) | ⬜ |
  
 狀態圖示:⬜ 未開始 / 🔄 進行中 / ✅ 完成
@@ -36,8 +36,8 @@ project/
 ├── core/
 │   ├── __init__.py      # 空檔
 │   ├── card.py          # Card(frozen dataclass,from_dict)
-│   ├── content.py       # 從 JSON 載入:CARD_DATA、CARDS、STARTER_DECK、REWARD_DATA、ENEMY_DATA、ENCOUNTER_DATA、MAP_DATA、RELIC_DATA、make_starter_deck / make_enemy / make_encounter / make_slime / make_goblin / make_wolf
-│   ├── loader.py        # JSON 載入與驗證:load_cards / load_decks / load_enemies / load_encounters / load_rewards / load_maps / load_relics
+│   ├── content.py       # 從 JSON 載入:CARD_DATA、CARDS、STARTER_DECK、REWARD_DATA、ENEMY_DATA、ENCOUNTER_DATA、MAP_DATA、RELIC_DATA、RELIC_POOL_DATA、make_starter_deck / make_enemy / make_encounter / make_slime / make_goblin / make_wolf
+│   ├── loader.py        # JSON 載入與驗證:load_cards / load_decks / load_enemies / load_encounters / load_rewards / load_maps / load_relics / load_relic_pools
 │   ├── deck.py          # Deck(抽牌堆 / 手牌 / 棄牌堆,洗牌用傳入的 Random)
 │   ├── enemy.py         # Enemy(Entity 子類別;moves 招式循環、intent、advance_move)
 │   ├── entity.py        # Entity(take_damage、heal、is_alive、statuses 與 get/add/reduce_status)
@@ -48,7 +48,7 @@ project/
 │   ├── policies.py      # greedy_policy(用 can_play 判斷)
 │   ├── relics.py        # attach_relics(把遺物資料接到 battle.events)
 │   ├── targeting.py     # needs_target
-│   ├── run.py           # Run(純資料:hp / max_hp / speed / 卡名清單 / 遺物名清單 / reward_offer / map_name / node_index)
+│   ├── run.py           # Run(純資料:hp / max_hp / speed / 卡名清單 / 遺物名清單 / reward_offer / map_name / node_index;grant_relic)
 │   └── timeline.py      # Timeline(Fraction;add / remove / delay / advance / next_actor / peek_order)
 ├── data/
 │   ├── cards.json       # 11 張卡牌
@@ -57,11 +57,12 @@ project/
 │   ├── encounters.json  # easy / wolf_goblin / trio / boss_wolf_king
 │   ├── rewards.json     # common 池(全部 11 張卡)
 │   ├── maps.json        # act1(6 層,第 3 層休息 / 精英二選一,第 5 層休息,第 6 層 Boss)
-│   └── relics.json      # 懷錶 / 小紅珠 / 嗜血之牙(trigger + effects)
+│   ├── relics.json      # 懷錶 / 小紅珠 / 嗜血之牙(trigger + effects)
+│   └── relic_pools.json # elite 池(目前 = 全部 3 個遺物)
 ├── ui/
 │   ├── __init__.py      # 空檔
 │   └── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、format_map、format_node、format_trigger、format_relics、human policy、各種 format_*
-├── tests/               # 53 個測試檔,共 388 個測試
+├── tests/               # 56 個測試檔,預期共 413 個測試(406 已確認,最後 7 個待確認)
 ├── pyproject.toml       # uv 管理,pytest 為 dev 依賴,含 pytest 設定
 ├── uv.lock              # 需 commit
 ├── .gitignore
@@ -141,11 +142,13 @@ def load_encounters(enemies, path=None) -> dict      # 敵人 id 需存在,同�
 def load_rewards(cards, path=None) -> dict           # 池非空、卡名存在、池內不重複
 def load_maps(encounters, path=None) -> dict         # 每層 1~2 節點;非休息節點需有存在的遭遇;最後一層不可休息;boss 只能單獨放在最後一層
 def load_relics(path=None) -> dict                   # key 必須等於 name;trigger 必須在 KNOWN_EVENTS;effects 非空,每個效果過 validate_effect 且一律要 "target": "self"
+def load_relic_pools(relics, path=None) -> dict      # {池名: [遺物名]};池非空清單、遺物名需存在於 relics、池內不重複(比照 load_rewards)
  
 # core/content.py
 def make_starter_deck() -> list[Card]
 def make_enemy(key) -> Enemy; make_encounter(name) -> list[Enemy]
 # REWARD_DATA: {池名: [卡名]};MAP_DATA: {地圖名: [層[節點]]};RELIC_DATA: {遺物名: {name, trigger, effects}}
+# RELIC_POOL_DATA: {池名: [遺物名]},目前只有 elite
  
 # core/run.py
 PLAYER_MAX_HP = 80; PLAYER_SPEED = 100; REWARD_COUNT = 3; DEFAULT_MAP = "act1"; REST_HEAL_PERCENT = 30
@@ -168,6 +171,9 @@ class Run:
     def offer_rewards(self, rng, pool="common") -> list[str]   # 均勻隨機不重複 3 張;未處理不能重抽
     def take_reward(self, name) -> None              # 只接受剛提供的選項,加入牌組
     def skip_reward(self) -> None
+    def grant_relic(self, rng, pool="elite") -> str | None
+        # 從池中排除已擁有的遺物後 rng.choice 抽 1 個,直接加入 relics 並回傳名稱;池內都已擁有 -> None
+        # run 已結束 -> RuntimeError;池名不存在 -> ValueError(失敗時 relics 不變);沒有「待處理」狀態
  
 # core/battle.py
 HAND_SIZE = 5; DEFAULT_ENERGY = 3; MAX_ACTIONS = 1000; PREVIEW_MIN = 5; PREVIEW_LIMIT = 10
@@ -190,6 +196,7 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult
 def play_run(seed=None, map_name="act1", input_fn=input, print_fn=print, policy=None, relics=None) -> Run
     # 照地圖走;二選一時用 input_fn 選路線;勝利(最後一層除外)後 3 選 1;policy 只管戰鬥出牌
     # relics = 起始遺物名清單(試玩與測試用);有遺物時開頭印「遺物:...」,戰鬥中每次觸發印「遺物觸發:名稱」
+    # elite 節點勝利後(在 advance_node 與卡牌獎勵之前)呼叫 run.grant_relic(rng),印「獲得遺物:名稱」或「沒有可拿的遺物」
 def make_human_policy(input_fn=input, print_fn=print)
 def format_unit / format_status / format_order / format_card / format_move / format_intents / format_enemy_action / format_poison / format_map / format_node / format_trigger / format_relics
 # NODE_LABELS: battle 戰鬥 / elite 精英 / rest 休息 / boss Boss
@@ -212,8 +219,10 @@ def format_unit / format_status / format_order / format_card / format_move / for
   - 懷錶:`battle_start`,自己拉條 30%
   - 小紅珠(暫名):`player_turn_start`,回復自己 2 血
   - 嗜血之牙(暫名):`enemy_died`,回復自己 3 血
+- 遺物池(`data/relic_pools.json`):elite = 懷錶、小紅珠、嗜血之牙(打贏 act1 第 3 層精英時隨機給 1 個未擁有的)
 - 模擬(greedy_policy,各 200 場整趟,有獎勵就拿):休息路線 200/200 通關、平均剩約 46 血(最低 11);精英路線 196/200、平均剩約 32(最低 3)
-- 遺物模擬(greedy_policy,隨機拿獎勵,各 200 場,2026-12-18;平均剩血,休息路線 / 精英路線):無遺物 44.4 / 32.5(精英路線 6 場死在 Boss);懷錶 47.1 / 38.2;**小紅珠 57.9 / 58.6**;嗜血之牙 47.4 / 47.6;三個全有 62.7 / 62.7。小紅珠明顯最強(每回合觸發,累積量比休息節點還多),目前維持現狀(選項 A),日後可改成有條件觸發(選項 C)
+- 遺物模擬(greedy_policy,隨機拿獎勵,各 200 場,2026-12-18;**這是「一開始就持有遺物」的情況,不是精英掉落**;平均剩血,休息路線 / 精英路線):無遺物 44.4 / 32.5(精英路線 6 場死在 Boss);懷錶 47.1 / 38.2;**小紅珠 57.9 / 58.6**;嗜血之牙 47.4 / 47.6;三個全有 62.7 / 62.7。小紅珠明顯最強(每回合觸發,累積量比休息節點還多),目前維持現狀(選項 A),日後可改成有條件觸發(選項 C)
+- **尚未做**:4-3 完成後的「精英掉落」模擬(精英路線拿到遺物 vs 休息路線,看精英是否變得明顯強於休息;只有精英路線能拿到遺物,且遺物只在第 3 層之後的戰鬥生效)
  
 ## 六、已定案的設計決策
  
@@ -291,17 +300,29 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 2026-12-18 | `battle_start` 在第一次 `step` 時自動發(`_started` 旗標),在 `next_actor` 之前;`player_turn_start` 在抽牌與能量回滿之後;`enemy_died` 在 `_remove_dead` 發 | `Battle` 自己保證「第一次行動前一定發」,呼叫端不會忘;開場拉條要能影響誰先動 |
 | 2026-12-18 | 遺物觸發記在 `Battle.trigger_log`(每次 `step` 開頭清空),CLI 在 `step` 後印出;不用 `on_trigger` 回呼 | 風格與 `last_poison_loss` 一致,測試簡單;代價是訊息在整步結束後才印 |
 | 2026-12-18 | 第一批遺物:懷錶 / 小紅珠 / 嗜血之牙;小紅珠 2 血維持現狀(選項 A),模擬顯示偏強,日後可改成有條件觸發(選項 C) | 遺物取得方式(4-3)未定,現在調數值可能白工;MVP 5 有正式模擬再統一調 |
-| 2026-12-18 | `play_run` 新增選填 `relics` 參數(起始遺物,試玩與測試用) | 取得方式在 4-3,在那之前 CLI 否則玩不到遺物 |
+| 2026-12-18 | `play_run` 新增選填 `relics` 參數(起始遺物,試玩與測試用) | 取得方式在 4-3,在那之前 CLI 否則玩不到遺物;4-3 後仍保留供試玩 |
 | 2026-12-18 | 藥水 / 主動遺物不放進 4-2、4-3,另開子項目(暫稱 4-5);主動遺物當成「用不完的藥水」同一套機制 | 範圍控制;藥水本質是「費用 0、用完消失的卡」,可重用 `validate_card` 與 `needs_target` |
+| 2026-12-18 | 4-3 遺物來源:只有精英戰勝利掉落,Boss 不掉(通關後沒有下一場可用);後續可再考慮擴充(例如讓精英與休息的取捨更明確) | 先求簡單;精英與休息二選一本來就是風險與報酬的取捨,遺物補上報酬 |
+| 2026-12-18 | 4-3 遺物給法:隨機給 1 個、排除已擁有的;遺物變多後再擴充成 3 選 1(比照卡牌獎勵) | 目前只有 3 個遺物,3 選 1 等於全部攤開,沒有意義 |
+| 2026-12-18 | 遺物池放 `data/relic_pools.json`(比照 rewards.json,目前只有 elite 池),`load_relic_pools(relics, path=None)` 載入時驗證(池非空、遺物名存在、池內不重複) | 資料驅動;日後分商店池、Boss 池只要加資料;載入時就擋壞資料,`grant_relic` 不用再處理名稱錯誤 |
+| 2026-12-18 | 遺物直接加入 `Run.relics`,不設待處理欄位(不新增 `relic_offer`);遺物變多改 3 選 1 時再加 | 現在加是多餘的結構;不擅自擴大範圍 |
+| 2026-12-18 | `Run.grant_relic(rng, pool="elite")` 獨立方法,由 `play_run` 在 elite 勝利後呼叫(上層協調者模式);池內都已擁有回傳 `None`(正常情況,CLI 顯示「沒有可拿的遺物」);run 已結束 -> `RuntimeError`(與 `offer_rewards` 一致);池名不存在 -> `ValueError`;失敗時 `relics` 不變 | 與 `offer_rewards` 一致;`finish_battle` 只吃 battle,不好判斷是否精英;池抽完是正常情況不是錯誤,池名打錯才是程式錯誤 |
+| 2026-12-18 | 精英勝利後順序:先遺物、後卡牌獎勵;日後再考慮讓玩家自由選擇順序(例如暫時跳過某項獎勵,像 STS 有「獲得卡牌時給金幣」之類遺物時,先拿遺物再拿卡牌較有利) | 目前遺物與卡牌都不足,看不出順序優勢;遺物是精英的獨特獎勵,放前面較有存在感 |
+| 2026-12-18 | 4-3 先維持小紅珠現狀,不改數值;4-3 完成後跑一次精英掉落模擬,看精英路線是否因遺物明顯強於休息,再決定要不要動,統一平衡留到 MVP 5 | 避免擴大範圍;遺物取得後一趟 run 只拿到少數遺物,實際影響較小 |
+| 2026-12-18 | 程式碼區塊一律標註語言(` ```python `、` ```json `、` ```bash `)以便醒目提示 | 先前漏標導致沒有語法上色(使用者發現) |
+| 2026-12-18 | 修改既有檔案的少量行一律用 `sed`(含 `{}` 的用 `%%bash`);新增整段多行方法用 `cat >> 檔案 <<'EOF'` 追加;sed 改完要用 `grep` 或 `git diff` 確認(找不到目標不會報錯) | 使用者偏好;避免 `%%writefile` 整份覆蓋改壞檔案 |
  
 ## 七、待辦事項
  
 ### 下一步(最多 3 項)
-- [ ] 發 PR 並 merge `feature/relic-trigger`(4-2),merge 後同步 main、刪除分支
-- [ ] **開新對話**開始 4-3(遺物取得:打贏精英拿遺物),先列設計問題與取捨,等我決定後再開分支寫程式
-- [ ] 之後用實際遊玩或 MVP 5 模擬,再檢查 Boss 與遺物數值手感
- 
+- [ ] 確認 `feature/relic-reward` 最後一步(`play_run` 精英掉落 + `tests/test_cli_relic_reward.py`)已執行:`uv run pytest` 預期 **413 passed**,再 commit(`feat: grant relic after elite battle in play_run`)/ push;先 `git diff ui/cli.py` 確認 sed 兩處都有改到
+- [ ] 實際試玩 `play_run(seed=1)` 走精英路線,確認手感;再跑一次性的模擬腳本(不進 repo):比較精英路線(拿遺物)與休息路線的通關率與平均剩血,結果記入第五節,再決定要不要動數值
+- [ ] 4-3 收尾:PROGRESS.md 與程式碼同一個 PR(`feature/relic-reward`),發 PR、merge、同步 main、刪分支;之後**開新對話**做 4-4(存檔 / 讀檔),先列設計問題與取捨
+
 ### 之後
+- [ ] 遺物變多後,獲得方式升級成 3 選 1(要加 `Run.relic_offer` 或類似的待處理欄位,比照 `reward_offer`)
+- [ ] 遺物來源擴充(其他節點、商店等)與精英/休息取捨的調整
+- [ ] 獎勵順序可自由選擇或暫時跳過(遺物與卡牌獎勵並存時)
 - [ ] 藥水系統 / 主動遺物(暫稱 4-5);要先決定:藥水算不算時間成本與拉條規則、`policy` 介面如何擴充(新的回傳形式,最好在 MVP 5 模擬前定案)、`Run.potions` 格數上限與取得方式、是否只限玩家回合使用
 - [ ] 小紅珠改成有條件觸發(選項 C,例如血量低於一半才回血),需要遺物資料的「條件」欄位;視實際遊玩與 MVP 5 模擬決定
 - [ ] 遺物目標 `all_enemies`(例如戰鬥開始對全體施加易傷),`_resolve_target` 要能回傳多個目標,所有 handler 與 loader 驗證要跟著改
@@ -331,11 +352,12 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 問題 | 嚴重度 | 備註 |
 |---|---|---|
 | 敵人也有拉條時可能無限回合 | 中 | 目前只有玩家能拉條且每回合一次;run() 的 max_actions 為兜底 |
+| 精英路線可能因遺物掉落而比休息路線更賺 | 中 | 精英掉落後,拿到小紅珠的精英路線可能讓二選一失去取捨;先維持現狀,4-3 收尾前跑精英掉落模擬確認,再決定是否調整 |
 | 數值平衡未調整 | 低 | 普通敵人偏弱;Boss 對 greedy_policy 已有壓力(見第五節),待手動試玩或 MVP 5 模擬 |
-| 小紅珠明顯強於其他遺物 | 低 | 模擬見第五節;目前維持現狀,日後改有條件觸發(選項 C)或在 MVP 5 統一調整;4-3 之後一趟 run 只會拿到少數遺物,實際影響較小 |
+| 小紅珠明顯強於其他遺物 | 低 | 模擬見第五節;目前維持現狀,日後改有條件觸發(選項 C)或在 MVP 5 統一調整;一趟 run 只會拿到少數遺物,實際影響較小 |
 | 回合開始類遺物可能繞過「每回合一次拉條」 | 低 | 事件匯流排已有重入保護,但遺物的 advance 效果不經過 `play_card`,不受 `_advance_used` 限制;目前回合開始遺物只有回血,新增時避開 `advance` |
 | 遺物觸發訊息在整個 `step` 結束後才印 | 低 | 玩家回合的訊息出現在出牌之後、「你的回合結束」之前;`trigger_log` 的取捨,必要時改 `on_trigger` 回呼 |
-| 遺物目前沒有取得途徑,只能用 `play_run(relics=[...])` 試玩 | 低 | 4-3 處理 |
+| 精英節點出現在最後一層時仍會給遺物 | 低 | 目前正式地圖最後一層是 Boss,不會發生;若日後地圖最後一層可放精英,要決定是否略過 |
 | 讀檔後亂數結果可能不一致 | 低 | `rng` 在 `play_run` 不在 `Run`;4-4 決定存狀態或依節點推 seed |
 | 獎勵池目前全卡均勻抽,可抽到已有的卡 | 低 | 卡牌擴充後加稀有度與加權 |
 | greedy_policy 不懂狀態、時間成本,也不判斷血量已滿別出包紮 | 低 | MVP 5 前升級策略 |
@@ -345,19 +367,20 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | Entity.speed 與 Timeline 內 speed 可能不同步 | 低 | 加速/減速時處理 |
 | PyInstaller 打包時 data/ 資料檔需額外處理 | 低 | MVP 6 |
 | Colab 改程式後重玩 CLI 會跑到舊版模組 | 低 | 重啟 runtime;pytest 在新子行程跑 |
-| `%%writefile` 貼片段會整份覆蓋、清空原檔 | 低 | 改檔給完整檔案;追加用 `-a` 且只執行一次;commit 前先確認測試全綠 |
+| `%%writefile` 貼片段會整份覆蓋、清空原檔 | 低 | 改既有檔案用 `sed`(或給完整檔案);追加用 `-a` / `cat >>` 且只執行一次;commit 前先確認測試全綠 |
+| `sed` 找不到目標不會報錯 | 低 | 改完用 `grep` 或 `git diff` 確認每一處都有改到 |
 | Colab session 斷線 / runtime 重置 | 低 | 每個小步驟完成即 commit / push;重置後走啟動流程並 `git switch` 回功能分支 |
 | repo 內的 PROGRESS.md 可能落後於 Project 版本 | 低 | 曾發生:repo 停在 MVP 3 版本;每次更新後記得 commit / push,並同步上傳到 Project |
  
 ## 九、測試狀態
  
-- 53 個測試檔 / 388 個測試全過(執行:`uv run pytest`)
-- 已覆蓋:Timeline、Entity、effects、狀態規則、Deck、Battle、Enemy、狼、哥布林威嚇、policies、content、targeting、CLI(含 play_run、獎勵選牌、遺物觸發訊息)、loader(各種壞資料,含遺物)、遭遇、地圖(載入驗證、進度、休息、CLI 選路、boss 節點)、狼王資料與招式循環、Run(含遺物持有與每場獨立訂閱)、事件匯流排(含重入保護)、遺物接線(假 battle 與真實 Battle + 真實遺物資料端到端)、戰鬥事件發出點(含中毒致死)
-- 尚未覆蓋:存檔、遺物取得
+- 預期 56 個測試檔 / 413 個測試全過(執行:`uv run pytest`);**已確認 406 passed**(到 `grant_relic` 為止),最後新增的 `test_cli_relic_reward.py`(7 個)在 Claude 的本機環境驗證過 413 passed,**使用者尚未在 Colab 回報結果**
+- 已覆蓋:Timeline、Entity、effects、狀態規則、Deck、Battle、Enemy、狼、哥布林威嚇、policies、content、targeting、CLI(含 play_run、獎勵選牌、遺物觸發訊息、精英遺物掉落)、loader(各種壞資料,含遺物、遺物池)、遭遇、地圖(載入驗證、進度、休息、CLI 選路、boss 節點)、狼王資料與招式循環、Run(含遺物持有、每場獨立訂閱、`grant_relic`)、事件匯流排(含重入保護)、遺物接線(假 battle 與真實 Battle + 真實遺物資料端到端)、戰鬥事件發出點(含中毒致死)
+- 尚未覆蓋:存檔
  
 ## 十、環境與流程備忘
  
-- Repo:https://github.com/vault611550/HSR-STS-Roguelike (Claude 可自行 clone 查看已 push 的原始碼,不需貼上;**注意 repo 內的 PROGRESS.md 可能比 Project 版本舊**,以 Project 版本為準)
+- Repo:https://github.com/vault611550/HSR-STS-Roguelike (Claude 可自行 clone 查看已 push 的原始碼,不需貼上;**注意 repo 內的 PROGRESS.md 可能比 Project 版本舊**,以 Project 版本為準;功能分支也可 `git switch` 查看)
 - Colab 啟動步驟(token 存於 Colab Secrets 的 `GITHUB_TOKEN`,Notebook access 需開啟):
   1. Python 儲存格:取得 token,組網址 `https://{user}:{token}@github.com/{user}/HSR-STS-Roguelike.git`,clone 為 `project`
   2. `%cd project`
@@ -370,6 +393,8 @@ def format_unit / format_status / format_order / format_card / format_move / for
   - 單行指令用 `!指令`
   - 多行指令用 `%%bash`(必須是儲存格第一行)
   - `!` 指令裡的 `{...}` 會被 Python 當運算式代換,**含大括號的指令(如 sed)一律改用 `%%bash`**;sed 找不到目標不會報錯,改完用 `grep` 或 `git diff` 確認
+  - **改既有檔案一律用 `sed`**(使用者偏好);整段新方法用 `cat >> 檔案 <<'EOF'` 追加(只執行一次)
+- **程式碼區塊一律標註語言**(python / json / bash),介面才會醒目提示
 - **commit 前流程(test、status、commit、push 分成不同儲存格,各自確認後再往下)**:
   1. `!uv run pytest`:確認全綠
   2. `!git status`:確認只有預期的檔案
@@ -383,11 +408,11 @@ def format_unit / format_status / format_order / format_card / format_move / for
 - **新對話規則**:每個 MVP 開始前、或重要進度開始前,使用者會開啟新對話。Claude 要在適當時機主動提醒,並提供「新對話交接訊息」(見第十一節)。devlog.md 由使用者在其他對話處理
 - Colab 注意事項:
   - 建立檔案用 `%%writefile 路徑`(追加用 `-a`,只執行一次)
-  - `%%writefile` 是整份覆蓋,改檔要貼完整檔案(小改動可用 `sed -i`)
+  - `%%writefile` 是整份覆蓋,改檔小改動用 `sed -i`,大改動貼完整檔案
   - git 的進度訊息寫到 stderr,Colab 顯示成紅字不代表錯誤
   - 改了程式後重玩 CLI,要重啟 runtime
   - 不要把含 token 的輸出或 `project/` 資料夾分享出去
-- 實際玩一場:`from ui.cli import play; play()`;一趟 run:`from ui.cli import play_run; play_run(seed=1)`;帶遺物試玩:`play_run(seed=1, relics=["懷錶", "小紅珠"])`
+- 實際玩一場:`from ui.cli import play; play()`;一趟 run:`from ui.cli import play_run; play_run(seed=1)`;帶遺物試玩:`play_run(seed=1, relics=["懷錶", "小紅珠"])`;走精英路線(第 3 層選 2)可拿到遺物
 - 想試玩疾走:臨時組 Battle 與牌組
 - GitHub token:Fine-grained,只授權此 repo,Contents = Read and write,90 天到期(約 2027-03 初)後重新產生
 - Git 流程:功能分支 + PR(`feature/`、`fix/`、`docs/`、`refactor/` + 簡短英文)
@@ -395,23 +420,24 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 ## 十一、本次對話交接
  
-- 目前分支:`feature/relic-trigger`(4-2 已完成並 push,**尚未發 PR / merge**)
-- 這次完成了:4-2 內部觸發機制 + 3 個遺物。事件匯流排(含重入保護)、`data/relics.json` 與 `load_relics`、`attach_relics`、`Battle` 發出三個事件與 `trigger_log`、`Run.relics`、CLI 顯示觸發訊息與 `play_run(relics=...)`;遺物平衡模擬(小紅珠偏強,維持現狀);藥水 / 主動遺物記入待辦(暫稱 4-5);測試 313 → 388,全過
-- 卡住或不確定的地方:無
-- 下次對話想從哪裡開始:先發 PR 並 merge 4-2,再開新對話做 4-3(遺物取得)
+- 目前分支:`feature/relic-reward`(**尚未發 PR / merge**;4-2 的 `feature/relic-trigger` 已 merge 為 PR #10)
+- 這次完成了:4-3 的程式部分。`data/relic_pools.json` 與 `load_relic_pools`(398 passed,已 push)、`content.py` 的 `RELIC_POOL_DATA` 與 `Run.grant_relic`(406 passed,已 push)、`play_run` 在 elite 勝利後呼叫 `grant_relic` 並印「獲得遺物」(先遺物、後卡牌)與 `tests/test_cli_relic_reward.py`(Claude 本機驗證 413 passed,**使用者還沒回報 Colab 結果、也還沒 commit**);4-3 設計問題 1~8 全部定案(見第六節)
+- 卡住或不確定的地方:最後一步的 sed 兩處是否都改到、413 是否全過,待使用者確認;精英掉落對平衡的影響還沒模擬
+- 下次對話想從哪裡開始:先完成上面「下一步」三項(確認並 commit 最後一步、試玩 + 模擬、PROGRESS.md 與 PR),4-3 merge 後再開新對話做 4-4
  
-### 新對話交接訊息(4-2 merge 後,開新對話時整段貼給 Claude)
+### 新對話交接訊息(4-3 merge 後,開新對話時整段貼給 Claude)
  
 ```
 我們在做 HSR 行動條 × STS 牌組構築的文字版 Roguelike(純 Python、Colab + uv、功能分支 + PR 流程)。
 請先讀取 Project 中的 PROGRESS.md(內含完整設計決策、介面、流程備忘),再用一兩句話確認目前階段與下一步。
  
-目前進度:MVP 1~3 與 4-1 Boss、4-2 遺物與事件匯流排已完成,388 個測試全過。
-下一步:4-3 遺物取得(打贏精英拿遺物)。請先列出設計問題與取捨,等我決定後再開分支寫程式。
+目前進度:MVP 1~3 與 4-1 Boss、4-2 遺物與事件匯流排、4-3 遺物取得(精英掉落)已完成,413 個測試全過。
+下一步:4-4 存檔/讀檔(Run 轉 JSON,節點之間存)。請先列出設計問題與取捨,等我決定後再開分支寫程式。
  
 請遵守:
 - 回答用繁體中文,程式碼註解繁體中文、變數函式名英文;commit message 用英文
-- 一次只推進一個小步驟,給完整檔案(%%writefile 會整份覆蓋;追加用 -a 且只執行一次)
+- 程式碼區塊一律標註語言(python / json / bash)
+- 一次只推進一個小步驟;改既有檔案用 sed(含 {} 的用 %%bash),整段新方法用 cat >> 追加,新檔案用 %%writefile;改完要提醒我用 grep / git diff 確認
 - %%writefile 區塊第一行前加 `# `(我貼進 Colab 前會自行去除)
 - 指令都在 Colab 儲存格執行;多行或含 {} 的指令用 %%bash
 - commit 前把 test、status、commit、push 分成不同儲存格
