@@ -2,6 +2,7 @@
 from enum import Enum
 
 from core.effects import apply_card_effects
+from core.events import BATTLE_START, ENEMY_DIED, PLAYER_TURN_START, EventBus
 from core.statuses import end_of_action, start_of_action
 from core.timeline import Timeline
 
@@ -38,6 +39,9 @@ class Battle:
         self.energy = 0               # 能量是戰鬥規則,不放進 Entity
         self._advance_used = False    # 本回合是否已用過拉條(防連續行動)
         self.last_poison_loss = 0     # 最近一次 step 開始時,行動者因中毒損失的血量(給 UI 顯示)
+        self.events = EventBus()      # 事件匯流排:遺物(日後也可以是敵人)在這裡訂閱
+        self.trigger_log: list[str] = []   # 最近一次 step 內觸發的遺物名(給 UI 顯示),每次 step 開頭清空
+        self._started = False         # battle_start 是否已發出(第一次 step 時發)
         self.timeline = Timeline()
         # 加入順序 = 平手時的行動順序:玩家先、敵人依列表順序
         self.timeline.add(player, player.speed)
@@ -82,6 +86,12 @@ class Battle:
         流程:行動開始的狀態結算(中毒)-> 行動 -> 行動結束的狀態結算(易傷)。
         行動者若死於中毒,就不行動。
         policy(battle) -> (card, target) 或 None(None = 結束回合)。"""
+        self._require_ongoing()
+        self.trigger_log = []   # 每次 step 重新記錄,UI 讀到的就是這一步觸發的遺物
+        if not self._started:
+            # 第一次行動前發出;放在 next_actor 之前,開場拉條才會影響誰先動
+            self._started = True
+            self.events.emit(BATTLE_START)
         actor = self.next_actor()
         self.last_poison_loss = self._start_of_action(actor)
         if self.result is not BattleResult.ONGOING or not actor.is_alive:
@@ -127,7 +137,9 @@ class Battle:
         self._require_deck()
         self.energy = self.max_energy
         self._advance_used = False
-        return self.deck.draw(self.hand_size)
+        drawn = self.deck.draw(self.hand_size)
+        self.events.emit(PLAYER_TURN_START)   # 抽牌、能量回滿之後
+        return drawn
 
     def end_player_turn(self) -> None:
         """玩家回合結束:棄掉剩餘手牌,能量歸零。"""
@@ -208,3 +220,6 @@ class Battle:
             if not unit.is_alive and id(unit) not in self._removed:
                 self.timeline.remove(unit)
                 self._removed.add(id(unit))
+                # 每個新死亡的敵人發一次(含死於中毒);玩家死亡不發
+                if unit is not self.player:
+                    self.events.emit(ENEMY_DIED, enemy=unit)

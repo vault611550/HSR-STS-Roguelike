@@ -33,6 +33,16 @@ def format_status(battle) -> str:
     return f"時間 {float(battle.timeline.now):.0f} | {line}"
 
 
+def format_trigger(name) -> str:
+    """遺物觸發訊息。"""
+    return f"遺物觸發:{name}"
+
+
+def format_relics(run) -> str:
+    """持有的遺物清單,沒有就顯示「無」。"""
+    return "遺物:" + ("、".join(run.relics) if run.relics else "無")
+
+
 def format_order(battle) -> str:
     """接下來的行動順序(只顯示名字;之後若要顯示時間,從 preview_order 的結果取)。"""
     order = battle.preview_order()
@@ -173,6 +183,9 @@ def _run_battle(battle, policy, print_fn) -> BattleResult:
         upcoming = battle.preview_order(1, 1)
         move = getattr(upcoming[0][1], "intent", None) if upcoming else None
         actor = battle.step(policy)
+        # 這一步觸發的遺物(core 只記錄,由這裡印出);整步結束後才印,見 PROGRESS 已知限制
+        for name in battle.trigger_log:
+            print_fn(format_trigger(name))
         if actor is player:
             print_fn("—— 你的回合結束 ——")
         else:
@@ -260,16 +273,19 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
 
 
 def play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print,
-             policy=None) -> Run:
+             policy=None, relics=None) -> Run:
     """沿著地圖走一趟 run:戰鬥 / 精英 / 休息,血量與牌組跨層保留。
     每場勝利(最後一層除外)後選一張獎勵牌,打輸即結束;回傳 Run 供檢視結果。
     同一個 rng 貫穿整趟 run,同 seed 且同樣的選擇可完整重現。
-    policy 只負責戰鬥出牌(預設人類操作);選路線與獎勵仍透過 input_fn。"""
+    policy 只負責戰鬥出牌(預設人類操作);選路線與獎勵仍透過 input_fn。
+    relics 是起始遺物名清單(試玩與測試用;遺物的取得方式之後才做)。"""
     rng = random.Random(seed)
-    run = Run(map_name=map_name)
+    run = Run(map_name=map_name, relics=relics or [])
     if policy is None:
         policy = make_human_policy(input_fn, print_fn)
     total = len(MAP_DATA[run.map_name])
+    if run.relics:
+        print_fn(format_relics(run))
 
     while not run.is_cleared:
         floor = run.node_index + 1

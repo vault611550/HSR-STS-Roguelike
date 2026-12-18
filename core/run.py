@@ -1,15 +1,16 @@
 """一趟 run(純邏輯):跨戰鬥保留玩家血量與牌組。core/ 內不得有 print / input。
 
-Run 只存「純資料」(血量、卡名清單、地圖進度),每場戰鬥才建立 Entity 與 Card 物件:
+Run 只存「純資料」(血量、卡名清單、遺物名清單、地圖進度),每場戰鬥才建立 Entity 與 Card 物件:
 狀態不會殘留到下一場,MVP 4 存檔也只需序列化這些資料。"""
 import random
 from dataclasses import dataclass, field
 
 from core.battle import Battle, BattleResult
 from core.card import Card
-from core.content import CARD_DATA, MAP_DATA, REWARD_DATA, STARTER_DECK
+from core.content import CARD_DATA, MAP_DATA, RELIC_DATA, REWARD_DATA, STARTER_DECK
 from core.deck import Deck
 from core.entity import Entity
+from core.relics import attach_relics
 
 PLAYER_MAX_HP = 80
 PLAYER_SPEED = 100
@@ -30,6 +31,7 @@ class Run:
     deck: list[str] = field(default_factory=starter_deck_names)   # 卡名清單
     post_battle_heal_percent: int = 0   # 戰後回血比例(%,之後由難度設定決定)
     map_name: str = DEFAULT_MAP
+    relics: list[str] = field(default_factory=list)   # 遺物名清單(只存名字,比照卡牌)
     hp: int = field(init=False)
     battles_won: int = field(default=0, init=False)
     node_index: int = field(default=0, init=False)   # 目前在第幾層(從 0 起算)
@@ -48,7 +50,13 @@ class Run:
                 raise ValueError(f"牌組中有未知的卡牌:{name!r}")
         if self.map_name not in MAP_DATA:
             raise ValueError(f"未知的地圖:{self.map_name!r}")
+        for name in self.relics:
+            if name not in RELIC_DATA:
+                raise ValueError(f"持有未知的遺物:{name!r}")
+        if len(set(self.relics)) != len(self.relics):
+            raise ValueError("遺物不能重複")   # 比照 STS:同一個遺物只會拿到一次
         self.deck = list(self.deck)   # 複製,不與外部共用同一份清單
+        self.relics = list(self.relics)
         self.hp = self.max_hp
 
     @property
@@ -108,7 +116,10 @@ class Run:
     def start_battle(self, enemies, rng: random.Random) -> Battle:
         if self.is_over:
             raise RuntimeError("這趟 run 已經結束")
-        return Battle(self.make_player(), enemies, deck=self.make_deck(rng))
+        battle = Battle(self.make_player(), enemies, deck=self.make_deck(rng))
+        # 每場戰鬥重新訂閱:遺物的觸發狀態只存在這場 battle 的事件匯流排裡,不殘留到下一場
+        attach_relics(battle, [RELIC_DATA[name] for name in self.relics])
+        return battle
 
     def finish_battle(self, battle: Battle) -> BattleResult:
         """戰鬥結束後結算:把玩家血量帶回 Run。

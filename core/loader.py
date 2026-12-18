@@ -6,6 +6,7 @@ from pathlib import Path
 
 from core.effects import (EFFECT_HANDLERS, OTHER_DELAY_MAX, SELF_ADVANCE_MAX,
                           SELF_DELAY_MAX)
+from core.events import KNOWN_EVENTS
 from core.statuses import KNOWN_STATUSES
 
 # 以模組檔案位置計算,不依賴工作目錄
@@ -226,3 +227,42 @@ def load_maps(encounters, path=None) -> dict:
             raise ValueError(f"地圖 {name}: 最後一層不可有休息節點")
 
     return maps
+
+
+_RELIC_KEYS = {"name", "trigger", "effects"}  # 遺物允許的欄位
+
+
+def load_relics(path=None):
+    """載入並驗證遺物資料,回傳 {遺物名: 遺物資料 dict}。"""
+    path = Path(path) if path is not None else DATA_DIR / "relics.json"
+    raw = _require_object(_read_json(path), path.name)
+    relics = {}
+    for key, data in raw.items():
+        where = f"遺物 {key!r}"
+        _require_object(data, where)
+        _check_keys(data, _RELIC_KEYS, where)
+
+        name = data.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"{where}:name 必須是非空字串")
+        if key != name:
+            raise ValueError(f"{where}:key 必須等於 name({name!r})")
+
+        # trigger 清單只有一份,來自 events.py
+        if data.get("trigger") not in KNOWN_EVENTS:
+            raise ValueError(
+                f"{where}:trigger 必須是 {list(KNOWN_EVENTS)} 之一"
+            )
+
+        effects = data.get("effects")
+        if not isinstance(effects, list) or not effects:
+            raise ValueError(f"{where}:effects 必須是非空清單")
+        for i, effect in enumerate(effects):
+            effect_where = f"{where} effects[{i}]"
+            validate_effect(effect, effect_where)
+            # 遺物觸發時沒有被選的目標,一律要作用在自己
+            if effect.get("target") != "self":
+                raise ValueError(f'{effect_where}:遺物效果必須有 "target": "self"')
+
+        relics[key] = data
+    return relics
