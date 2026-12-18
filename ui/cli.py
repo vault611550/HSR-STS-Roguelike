@@ -278,7 +278,7 @@ def play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print,
     每場勝利(最後一層除外)後選一張獎勵牌,打輸即結束;回傳 Run 供檢視結果。
     同一個 rng 貫穿整趟 run,同 seed 且同樣的選擇可完整重現。
     policy 只負責戰鬥出牌(預設人類操作);選路線與獎勵仍透過 input_fn。
-    relics 是起始遺物名清單(試玩與測試用;遺物的取得方式之後才做)。"""
+    relics 是起始遺物名清單(試玩與測試用;精英勝利後也會獲得遺物)。"""
     rng = random.Random(seed)
     run = Run(map_name=map_name, relics=relics or [])
     if policy is None:
@@ -307,6 +307,9 @@ def play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print,
             print_fn(f"Run 結束:在第 {floor} 層倒下(共贏 {run.battles_won} 場)")
             return run
         print_fn(f"剩餘血量 {run.hp}/{run.max_hp}")
+        if node["type"] == "elite":   # 精英勝利給遺物(先遺物、後卡牌)
+            relic = run.grant_relic(rng)
+            print_fn(f"獲得遺物:{relic}" if relic else "沒有可拿的遺物")
         run.advance_node()
         if not run.is_cleared:   # 最後一層已通關,不給獎勵
             _choose_reward(run, rng, input_fn, print_fn)
