@@ -2,7 +2,7 @@
 from core.card import Card
 from core.enemy import Enemy
 from core.loader import (load_cards, load_decks, load_encounters,
-                         load_enemies, load_maps, load_rewards)
+                         load_enemies, load_maps, load_relics, load_rewards)
 
 # 卡牌資料(純 dict,載入時已驗證)
 CARD_DATA = load_cards()
@@ -22,6 +22,9 @@ ENCOUNTER_DATA = load_encounters(ENEMY_DATA)
 
 # 地圖:{地圖名: [層, ...]},每層是節點 dict 的清單
 MAP_DATA = load_maps(ENCOUNTER_DATA)
+
+# 遺物:{遺物名: {"name", "trigger", "effects"}}(載入時已驗證)
+RELIC_DATA = load_relics()
 
 
 def make_starter_deck() -> list[Card]:
