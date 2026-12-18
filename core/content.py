@@ -2,7 +2,8 @@
 from core.card import Card
 from core.enemy import Enemy
 from core.loader import (load_cards, load_decks, load_encounters,
-                         load_enemies, load_maps, load_relics, load_rewards)
+                         load_enemies, load_maps, load_relic_pools,
+                         load_relics, load_rewards)
 
 # 卡牌資料(純 dict,載入時已驗證)
 CARD_DATA = load_cards()
@@ -25,6 +26,9 @@ MAP_DATA = load_maps(ENCOUNTER_DATA)
 
 # 遺物:{遺物名: {"name", "trigger", "effects"}}(載入時已驗證)
 RELIC_DATA = load_relics()
+
+# 遺物池:{池名: [遺物名, ...]},目前只有 elite
+RELIC_POOL_DATA = load_relic_pools(RELIC_DATA)
 
 
 def make_starter_deck() -> list[Card]:

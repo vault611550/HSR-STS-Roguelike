@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 
 from core.battle import Battle, BattleResult
 from core.card import Card
-from core.content import CARD_DATA, MAP_DATA, RELIC_DATA, REWARD_DATA, STARTER_DECK
+from core.content import (CARD_DATA, MAP_DATA, RELIC_DATA, RELIC_POOL_DATA,
+                          REWARD_DATA, STARTER_DECK)
 from core.deck import Deck
 from core.entity import Entity
 from core.relics import attach_relics
@@ -164,3 +165,19 @@ class Run:
         if not self.reward_offer:
             raise RuntimeError("目前沒有待處理的獎勵")
         self.reward_offer = []
+
+    # ---- 遺物獎勵 ----
+
+    def grant_relic(self, rng: random.Random, pool: str = "elite") -> str | None:
+        """從遺物池隨機給 1 個還沒擁有的遺物,直接加入 relics 並回傳名稱。
+        池內的遺物都已擁有時回傳 None。第一版沒有「待處理」狀態,遺物變多後再升級成 3 選 1。"""
+        if self.is_over:
+            raise RuntimeError("這趟 run 已經結束")
+        if pool not in RELIC_POOL_DATA:
+            raise ValueError(f"未知的遺物池:{pool!r}")
+        candidates = [name for name in RELIC_POOL_DATA[pool] if name not in self.relics]
+        if not candidates:
+            return None
+        name = rng.choice(candidates)
+        self.relics.append(name)
+        return name
