@@ -1,11 +1,11 @@
 # PROGRESS.md
  
-> 最後更新:2026-12-17
-> 目前階段:MVP 3 已完成;下一步 MVP 4(存檔/讀檔、遺物、Boss、事件系統)
- 
+> 最後更新:2026-12-18
+> 目前階段:MVP 4 進行中;4-1 Boss 已 merge,4-2 遺物與事件匯流排已完成(分支 `feature/relic-trigger`,待發 PR),下一步 4-3(遺物取得)
+
 ## 一、專案摘要
  
-HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:4 層地圖含戰鬥 / 休息 / 精英、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱。卡牌、敵人、牌組、遭遇、獎勵池、地圖資料都在 `data/*.json`,載入時驗證。
+HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發(目前只能用 `play_run(relics=[...])` 試玩,取得方式在 4-3)。
  
 ## 二、MVP 進度
  
@@ -14,17 +14,18 @@ HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與�
 | MVP 1 | 玩家 vs 2 隻不同速度敵人,timeline 決定順序,約 10 張卡 | ✅ 完成 | 2026-12-09 |
 | MVP 2 | 時間延遲卡、拉條/推條、敵人意圖、狀態效果、JSON 資料化 | ✅ 完成 | 2026-12-15 |
 | MVP 3 | 完整 run:地圖、獎勵選牌、牌組成長 | ✅ 完成 | 2026-12-17 |
-| MVP 4 | 存檔/讀檔、遺物、Boss、事件系統 | ⬜ 未開始 | - |
+| MVP 4 | Boss、遺物(含內部觸發機制)、存檔/讀檔 | 🔄 進行中 | - |
 | MVP 5 | 平衡性模擬(AI 自動對戰統計) | ⬜ 未開始 | - |
 | MVP 6 | pygame 桌面 UI + PyInstaller 打包 | ⬜ 未開始 | - |
  
-MVP 3 子項目:
+MVP 4 子項目(依序):
  
 | 子項目 | 狀態 |
 |---|---|
-| 3-1 Run 骨架(跨戰鬥血量與牌組)、遭遇資料、`play_run` 連續戰鬥 | ✅ |
-| 3-2 獎勵選牌(3 選 1、可跳過、rewards.json) | ✅ |
-| 3-3 地圖(戰鬥 / 休息 / 精英節點、二選一路線;Boss 留 MVP 4) | ✅ |
+| 4-1 Boss(boss 節點、狼王、6 層地圖) | ✅ 完成 |
+| 4-2 內部觸發機制 + 2~3 個遺物 | ✅ 完成(待 PR merge) |
+| 4-3 遺物取得(打贏精英拿遺物) | ⬜ |
+| 4-4 存檔/讀檔(`Run` 轉 JSON,節點之間存) | ⬜ |
  
 狀態圖示:⬜ 未開始 / 🔄 進行中 / ✅ 完成
  
@@ -35,29 +36,32 @@ project/
 ├── core/
 │   ├── __init__.py      # 空檔
 │   ├── card.py          # Card(frozen dataclass,from_dict)
-│   ├── content.py       # 從 JSON 載入:CARD_DATA、CARDS、STARTER_DECK、REWARD_DATA、ENEMY_DATA、ENCOUNTER_DATA、MAP_DATA、make_starter_deck / make_enemy / make_encounter / make_slime / make_goblin / make_wolf
-│   ├── loader.py        # JSON 載入與驗證:load_cards / load_decks / load_enemies / load_encounters / load_rewards / load_maps
+│   ├── content.py       # 從 JSON 載入:CARD_DATA、CARDS、STARTER_DECK、REWARD_DATA、ENEMY_DATA、ENCOUNTER_DATA、MAP_DATA、RELIC_DATA、make_starter_deck / make_enemy / make_encounter / make_slime / make_goblin / make_wolf
+│   ├── loader.py        # JSON 載入與驗證:load_cards / load_decks / load_enemies / load_encounters / load_rewards / load_maps / load_relics
 │   ├── deck.py          # Deck(抽牌堆 / 手牌 / 棄牌堆,洗牌用傳入的 Random)
 │   ├── enemy.py         # Enemy(Entity 子類別;moves 招式循環、intent、advance_move)
 │   ├── entity.py        # Entity(take_damage、heal、is_alive、statuses 與 get/add/reduce_status)
 │   ├── statuses.py      # 狀態規則:modify_damage、start_of_action、end_of_action
-│   ├── battle.py        # Battle(step / run、preview_order、can_play、play_card、enemy_act、use_card)
+│   ├── battle.py        # Battle(step / run、preview_order、can_play、play_card、enemy_act、use_card、events、trigger_log)
 │   ├── effects.py       # EFFECT_HANDLERS(damage、heal、status、delay、advance)、target 解析、上限
+│   ├── events.py        # EventBus(subscribe / emit,事件名稱常數,重入保護)
 │   ├── policies.py      # greedy_policy(用 can_play 判斷)
+│   ├── relics.py        # attach_relics(把遺物資料接到 battle.events)
 │   ├── targeting.py     # needs_target
-│   ├── run.py           # Run(純資料:hp / max_hp / speed / 卡名清單 / reward_offer / map_name / node_index;advance_node / rest;start_battle / finish_battle / offer_rewards / take_reward / skip_reward)
+│   ├── run.py           # Run(純資料:hp / max_hp / speed / 卡名清單 / 遺物名清單 / reward_offer / map_name / node_index)
 │   └── timeline.py      # Timeline(Fraction;add / remove / delay / advance / next_actor / peek_order)
 ├── data/
 │   ├── cards.json       # 11 張卡牌
 │   ├── decks.json       # starter 起始牌組(10 張)
-│   ├── enemies.json     # slime / goblin / wolf(招式內嵌)
-│   ├── encounters.json  # easy / wolf_goblin / trio
+│   ├── enemies.json     # slime / goblin / wolf / wolf_king(招式內嵌)
+│   ├── encounters.json  # easy / wolf_goblin / trio / boss_wolf_king
 │   ├── rewards.json     # common 池(全部 11 張卡)
-│   └── maps.json        # act1(4 層,第 3 層休息 / 精英二選一)
+│   ├── maps.json        # act1(6 層,第 3 層休息 / 精英二選一,第 5 層休息,第 6 層 Boss)
+│   └── relics.json      # 懷錶 / 小紅珠 / 嗜血之牙(trigger + effects)
 ├── ui/
 │   ├── __init__.py      # 空檔
-│   └── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、format_map、format_node、human policy、各種 format_*
-├── tests/               # 45 個測試檔,共 306 個測試
+│   └── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、format_map、format_node、format_trigger、format_relics、human policy、各種 format_*
+├── tests/               # 53 個測試檔,共 388 個測試
 ├── pyproject.toml       # uv 管理,pytest 為 dev 依賴,含 pytest 設定
 ├── uv.lock              # 需 commit
 ├── .gitignore
@@ -116,21 +120,32 @@ EFFECT_HANDLERS: dict    # damage / heal / status / delay / advance;簽名 (effe
 def apply_effect(effect, source, target, battle=None)
 def apply_card_effects(card, source, target, battle=None)
  
+# core/events.py(純邏輯,不認識 Battle / 遺物 / 敵人)
+BATTLE_START / PLAYER_TURN_START / ENEMY_DIED; KNOWN_EVENTS
+class EventBus:
+    def subscribe(self, event, handler)              # handler(event, payload);未知事件名 -> ValueError
+    def emit(self, event, **payload)                 # 依訂閱順序執行;處理事件期間再 emit 的事件一律忽略(重入保護),例外時旗標也會復原
+ 
+# core/relics.py
+def attach_relics(battle, relics) -> None            # relics = 遺物資料 dict 清單;依序訂閱各自的 trigger
+    # handler:玩家已死不觸發;對 battle.player 以 apply_effect 執行效果(source = target = 玩家);再把遺物名加進 battle.trigger_log
+ 
 # core/loader.py(錯誤一律 ValueError 並指出哪張卡、哪個欄位;未知欄位也報錯)
 DATA_DIR                                             # 以模組位置計算,不依賴工作目錄
+NODE_TYPES = ("battle", "elite", "rest", "boss"); MAX_CHOICES = 2
 def validate_effect(effect, where) / validate_card(data, where)
 def load_cards(path=None) -> dict                    # key 必須等於 name
 def load_decks(cards, path=None) -> dict
 def load_enemies(path=None) -> dict
 def load_encounters(enemies, path=None) -> dict      # 敵人 id 需存在,同一遭遇不可重複同種
 def load_rewards(cards, path=None) -> dict           # 池非空、卡名存在、池內不重複
- 
-def load_maps(encounters, path=None) -> dict         # 每層 1~2 節點;battle/elite 需有存在的遭遇;最後一層不可休息
+def load_maps(encounters, path=None) -> dict         # 每層 1~2 節點;非休息節點需有存在的遭遇;最後一層不可休息;boss 只能單獨放在最後一層
+def load_relics(path=None) -> dict                   # key 必須等於 name;trigger 必須在 KNOWN_EVENTS;effects 非空,每個效果過 validate_effect 且一律要 "target": "self"
  
 # core/content.py
 def make_starter_deck() -> list[Card]
 def make_enemy(key) -> Enemy; make_encounter(name) -> list[Enemy]
-# REWARD_DATA: {池名: [卡名]};MAP_DATA: {地圖名: [層[節點]]}
+# REWARD_DATA: {池名: [卡名]};MAP_DATA: {地圖名: [層[節點]]};RELIC_DATA: {遺物名: {name, trigger, effects}}
  
 # core/run.py
 PLAYER_MAX_HP = 80; PLAYER_SPEED = 100; REWARD_COUNT = 3; DEFAULT_MAP = "act1"; REST_HEAL_PERCENT = 30
@@ -141,13 +156,14 @@ class Run:
     hp: int; battles_won: int
     reward_offer: list[str]                          # 待處理的獎勵選項;空 = 沒有
     map_name: str = "act1"; node_index: int          # 地圖進度
+    relics: list[str]                                # 遺物名清單;名字必須存在、不可重複;建構時複製
     is_over / is_cleared: bool                       # property
     def current_choices(self) -> list[dict]          # 回傳複本
     def advance_node(self) -> None                   # 戰鬥節點由呼叫端呼叫;獎勵未處理不可前進
     def rest(self) -> int                            # 回血並前進,回傳實際回復量
     def make_player(self) -> Entity                  # 每場新建,血量取自 Run
     def make_deck(self, rng) -> Deck                 # 由卡名建立獨立 Card
-    def start_battle(self, enemies, rng) -> Battle   # run 已結束 -> RuntimeError
+    def start_battle(self, enemies, rng) -> Battle   # run 已結束 -> RuntimeError;建立 Battle 後 attach_relics(每場重新訂閱,不殘留)
     def finish_battle(self, battle) -> BattleResult  # 勝:血量帶回 + 回血;敗:hp=0
     def offer_rewards(self, rng, pool="common") -> list[str]   # 均勻隨機不重複 3 張;未處理不能重抽
     def take_reward(self, name) -> None              # 只接受剛提供的選項,加入牌組
@@ -158,6 +174,10 @@ HAND_SIZE = 5; DEFAULT_ENERGY = 3; MAX_ACTIONS = 1000; PREVIEW_MIN = 5; PREVIEW_
 class Battle:
     def __init__(self, player, enemies, deck=None, max_energy=3, hand_size=5)
     result; energy; last_poison_loss
+    events: EventBus                                 # 遺物(日後也可以是敵人)在這裡訂閱
+    trigger_log: list[str]                           # 最近一次 step 觸發的遺物名;每次 step 開頭清空(給 UI 顯示)
+    # 事件發出點:BATTLE_START = 第一次 step、next_actor 之前;PLAYER_TURN_START = start_player_turn 抽牌與能量回滿之後;
+    #             ENEMY_DIED = _remove_dead 每個新死亡的敵人一次(含中毒致死),玩家死亡不發
     def preview_order / step / run / start_player_turn / end_player_turn
     def can_play / play_card / enemy_act / use_card
  
@@ -167,10 +187,12 @@ class Battle:
  
 # ui/cli.py
 def play(seed=None, input_fn=input, print_fn=print) -> BattleResult
-def play_run(seed=None, map_name="act1", input_fn=input, print_fn=print, policy=None) -> Run
+def play_run(seed=None, map_name="act1", input_fn=input, print_fn=print, policy=None, relics=None) -> Run
     # 照地圖走;二選一時用 input_fn 選路線;勝利(最後一層除外)後 3 選 1;policy 只管戰鬥出牌
+    # relics = 起始遺物名清單(試玩與測試用);有遺物時開頭印「遺物:...」,戰鬥中每次觸發印「遺物觸發:名稱」
 def make_human_policy(input_fn=input, print_fn=print)
-def format_unit / format_status / format_order / format_card / format_move / format_intents / format_enemy_action / format_poison / format_map / format_node
+def format_unit / format_status / format_order / format_card / format_move / format_intents / format_enemy_action / format_poison / format_map / format_node / format_trigger / format_relics
+# NODE_LABELS: battle 戰鬥 / elite 精英 / rest 休息 / boss Boss
 ```
  
 ## 五、目前內容(數值速查)
@@ -182,10 +204,16 @@ def format_unit / format_status / format_order / format_card / format_move / for
 - 史萊姆:速度 60、血 30、撞擊 6
 - 哥布林:速度 110、血 18、循環 匕首 4 → 威嚇(玩家虛弱 2)
 - 狼:速度 90、血 24、循環 咬 5 → 咬 5 → 嚎叫(玩家延後 20%)
-- 遭遇:easy(史萊姆、哥布林)、wolf_goblin(狼、哥布林)、trio(史萊姆、哥布林、狼)
-- 地圖 act1:easy → wolf_goblin → [休息 / 精英 trio] → wolf_goblin;休息回 30%(24 血)
+- 狼王(Boss):速度 80、血 112、循環 撕咬 12 → 震天嚎叫(玩家延後 30% + 虛弱 1)→ 撕咬 12 → 猛撲 20
+- 遭遇:easy(史萊姆、哥布林)、wolf_goblin(狼、哥布林)、trio(史萊姆、哥布林、狼)、boss_wolf_king(狼王)
+- 地圖 act1:easy → wolf_goblin → [休息 / 精英 trio] → wolf_goblin → 休息 → Boss;休息回 30%(24 血)
 - 玩家:血 80、速度 100、能量 3、手牌 5;戰後回血預設 0%
-- 試玩:`play_run(seed=1)` 通關,剩 42/80 血,牌組 12 張
+- 遺物(`data/relics.json`,效果一律作用在自己):
+  - 懷錶:`battle_start`,自己拉條 30%
+  - 小紅珠(暫名):`player_turn_start`,回復自己 2 血
+  - 嗜血之牙(暫名):`enemy_died`,回復自己 3 血
+- 模擬(greedy_policy,各 200 場整趟,有獎勵就拿):休息路線 200/200 通關、平均剩約 46 血(最低 11);精英路線 196/200、平均剩約 32(最低 3)
+- 遺物模擬(greedy_policy,隨機拿獎勵,各 200 場,2026-12-18;平均剩血,休息路線 / 精英路線):無遺物 44.4 / 32.5(精英路線 6 場死在 Boss);懷錶 47.1 / 38.2;**小紅珠 57.9 / 58.6**;嗜血之牙 47.4 / 47.6;三個全有 62.7 / 62.7。小紅珠明顯最強(每回合觸發,累積量比休息節點還多),目前維持現狀(選項 A),日後可改成有條件觸發(選項 C)
  
 ## 六、已定案的設計決策
  
@@ -247,15 +275,40 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 2026-12-17 | 精英與一般戰鬥共用 common 獎勵池,卡牌變多後再分池 | 目前卡牌數量不足 |
 | 2026-12-17 | 休息只回 `max_hp * 30 // 100`,不超過上限;之後再考慮其他選項 | 先求簡單 |
 | 2026-12-17 | `rest()` 回血與前進綁定;地圖進度存 `map_name` + `node_index` | 防止重複休息;純資料可存檔 |
+| 2026-12-18 | MVP 4 順序:Boss → 遺物 → 存檔 | 先有可玩內容;存檔最後做,欄位較穩定 |
+| 2026-12-18 | 「事件系統」指程式內部觸發機制;STS 問號節點之後再考慮 | 控制範圍 |
+| 2026-12-18 | Boss = 狼王,單獨一隻,純招式循環(半血變招等觸發機制完成後再考慮);不用拉條與中毒 | 突顯行動條玩法;避免無限回合與缺少的 CLI 訊息 |
+| 2026-12-18 | 新增 `boss` 節點類型,只能單獨放在最後一層 | 與精英區分(之後遺物掉落、顯示) |
+| 2026-12-18 | 地圖 6 層,Boss 前放一層休息 | 比照 STS |
+| 2026-12-18 | 狼王血量與傷害比初版草案高約 20~25%,速度與控制效果不變 | 做出普通敵人與 Boss 的差距;避免難度疊乘 |
+| 2026-12-18 | commit message 一律用英文 | 使用者決定 |
+| 2026-12-18 | 遺物 = 資料(`trigger` + `effects`)+ 事件匯流排,執行沿用 `apply_effect`;不寫成 Python 類別,撐不住的特例再補 | 新增內容只改資料;沿用 effects 與 loader 驗證 |
+| 2026-12-18 | `Run.relics` 只存遺物名,不可重複;每場戰鬥重新訂閱,觸發計數不放 `Run` | 比照卡牌,存檔可直接序列化;戰鬥結束自然歸零;比照 STS 同一遺物只拿一次 |
+| 2026-12-18 | 第一版事件只有 `battle_start` / `player_turn_start` / `enemy_died`;事件名稱登記在 `KNOWN_EVENTS`,打錯字立刻報錯;`card_played`、`damage_taken` 等有遺物需要再加 | 範圍小;事件只有一個發出點,新增只改一處 |
+| 2026-12-18 | 遺物效果一律要 `"target": "self"`(載入時驗證);`all_enemies` 目標留待有需要時再做 | 遺物觸發時沒有被選的目標;避免所有 handler 與驗證跟著改 |
+| 2026-12-18 | 事件匯流排內建重入保護(處理事件期間再 emit 的事件忽略),`try/finally` 復原旗標;不綁死遺物,日後敵人也能訂閱 | 防無限連鎖;Boss 半血變招可重用 |
+| 2026-12-18 | 玩家已死時遺物不觸發(先檢查 `is_alive`,不靠 try/except) | `heal` 對死者會丟錯;明確比吞例外好 |
+| 2026-12-18 | `battle_start` 在第一次 `step` 時自動發(`_started` 旗標),在 `next_actor` 之前;`player_turn_start` 在抽牌與能量回滿之後;`enemy_died` 在 `_remove_dead` 發 | `Battle` 自己保證「第一次行動前一定發」,呼叫端不會忘;開場拉條要能影響誰先動 |
+| 2026-12-18 | 遺物觸發記在 `Battle.trigger_log`(每次 `step` 開頭清空),CLI 在 `step` 後印出;不用 `on_trigger` 回呼 | 風格與 `last_poison_loss` 一致,測試簡單;代價是訊息在整步結束後才印 |
+| 2026-12-18 | 第一批遺物:懷錶 / 小紅珠 / 嗜血之牙;小紅珠 2 血維持現狀(選項 A),模擬顯示偏強,日後可改成有條件觸發(選項 C) | 遺物取得方式(4-3)未定,現在調數值可能白工;MVP 5 有正式模擬再統一調 |
+| 2026-12-18 | `play_run` 新增選填 `relics` 參數(起始遺物,試玩與測試用) | 取得方式在 4-3,在那之前 CLI 否則玩不到遺物 |
+| 2026-12-18 | 藥水 / 主動遺物不放進 4-2、4-3,另開子項目(暫稱 4-5);主動遺物當成「用不完的藥水」同一套機制 | 範圍控制;藥水本質是「費用 0、用完消失的卡」,可重用 `validate_card` 與 `needs_target` |
  
 ## 七、待辦事項
  
 ### 下一步(最多 3 項)
-- [ ] **開新對話**再開始 MVP 4,貼上第十一節的「新對話交接訊息」
-- [ ] 討論 MVP 4 的拆分與順序(存檔/讀檔、遺物、Boss、事件系統)
-- [ ] 第一個子項目開分支並列出設計問題
+- [ ] 發 PR 並 merge `feature/relic-trigger`(4-2),merge 後同步 main、刪除分支
+- [ ] **開新對話**開始 4-3(遺物取得:打贏精英拿遺物),先列設計問題與取捨,等我決定後再開分支寫程式
+- [ ] 之後用實際遊玩或 MVP 5 模擬,再檢查 Boss 與遺物數值手感
  
 ### 之後
+- [ ] 藥水系統 / 主動遺物(暫稱 4-5);要先決定:藥水算不算時間成本與拉條規則、`policy` 介面如何擴充(新的回傳形式,最好在 MVP 5 模擬前定案)、`Run.potions` 格數上限與取得方式、是否只限玩家回合使用
+- [ ] 小紅珠改成有條件觸發(選項 C,例如血量低於一半才回血),需要遺物資料的「條件」欄位;視實際遊玩與 MVP 5 模擬決定
+- [ ] 遺物目標 `all_enemies`(例如戰鬥開始對全體施加易傷),`_resolve_target` 要能回傳多個目標,所有 handler 與 loader 驗證要跟著改
+- [ ] 更多事件(`card_played`、`damage_taken` 等),有遺物需要再加;需評估連鎖風險
+- [ ] 遺物觸發訊息即時顯示(改成 `on_trigger` 回呼),目前在整個 `step` 結束後才印
+- [ ] STS 問號節點(隨機事件房),再決定是否新增
+- [ ] Boss 半血變招(敵人訂閱事件;觸發機制已完成,可重用 EventBus)
 - [ ] 地圖擴充成分層分支(選項 B)
 - [ ] 精英專屬獎勵池(卡牌變多後)
 - [ ] 休息節點的其他選項(例如移除卡牌)
@@ -278,7 +331,12 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 問題 | 嚴重度 | 備註 |
 |---|---|---|
 | 敵人也有拉條時可能無限回合 | 中 | 目前只有玩家能拉條且每回合一次;run() 的 max_actions 為兜底 |
-| 數值平衡未調整 | 低 | 敵人偏弱,greedy_policy 兩條路線各 200 場全通關(走休息平均剩約 74 血、精英約 43);待更多敵人、難度設定或 MVP 5 模擬 |
+| 數值平衡未調整 | 低 | 普通敵人偏弱;Boss 對 greedy_policy 已有壓力(見第五節),待手動試玩或 MVP 5 模擬 |
+| 小紅珠明顯強於其他遺物 | 低 | 模擬見第五節;目前維持現狀,日後改有條件觸發(選項 C)或在 MVP 5 統一調整;4-3 之後一趟 run 只會拿到少數遺物,實際影響較小 |
+| 回合開始類遺物可能繞過「每回合一次拉條」 | 低 | 事件匯流排已有重入保護,但遺物的 advance 效果不經過 `play_card`,不受 `_advance_used` 限制;目前回合開始遺物只有回血,新增時避開 `advance` |
+| 遺物觸發訊息在整個 `step` 結束後才印 | 低 | 玩家回合的訊息出現在出牌之後、「你的回合結束」之前;`trigger_log` 的取捨,必要時改 `on_trigger` 回呼 |
+| 遺物目前沒有取得途徑,只能用 `play_run(relics=[...])` 試玩 | 低 | 4-3 處理 |
+| 讀檔後亂數結果可能不一致 | 低 | `rng` 在 `play_run` 不在 `Run`;4-4 決定存狀態或依節點推 seed |
 | 獎勵池目前全卡均勻抽,可抽到已有的卡 | 低 | 卡牌擴充後加稀有度與加權 |
 | greedy_policy 不懂狀態、時間成本,也不判斷血量已滿別出包紮 | 低 | MVP 5 前升級策略 |
 | 連擊逐段捨去,在易傷 / 虛弱下總傷害偏低 | 低 | 已知取捨 |
@@ -289,16 +347,17 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | Colab 改程式後重玩 CLI 會跑到舊版模組 | 低 | 重啟 runtime;pytest 在新子行程跑 |
 | `%%writefile` 貼片段會整份覆蓋、清空原檔 | 低 | 改檔給完整檔案;追加用 `-a` 且只執行一次;commit 前先確認測試全綠 |
 | Colab session 斷線 / runtime 重置 | 低 | 每個小步驟完成即 commit / push;重置後走啟動流程並 `git switch` 回功能分支 |
+| repo 內的 PROGRESS.md 可能落後於 Project 版本 | 低 | 曾發生:repo 停在 MVP 3 版本;每次更新後記得 commit / push,並同步上傳到 Project |
  
 ## 九、測試狀態
  
-- 45 個測試檔 / 306 個測試全過(執行:`uv run pytest`)
-- 已覆蓋:Timeline、Entity、effects、狀態規則、Deck、Battle、Enemy、狼、哥布林威嚇、policies、content、targeting、CLI(含 play_run、獎勵選牌)、loader(各種壞資料,含 rewards)、遭遇、地圖(載入驗證、進度、休息、CLI 選路)、Run(血量跨場、回血、輸了結束、狀態不殘留、獎勵流程)
-- 尚未覆蓋:存檔、遺物、Boss、事件(尚未實作)
+- 53 個測試檔 / 388 個測試全過(執行:`uv run pytest`)
+- 已覆蓋:Timeline、Entity、effects、狀態規則、Deck、Battle、Enemy、狼、哥布林威嚇、policies、content、targeting、CLI(含 play_run、獎勵選牌、遺物觸發訊息)、loader(各種壞資料,含遺物)、遭遇、地圖(載入驗證、進度、休息、CLI 選路、boss 節點)、狼王資料與招式循環、Run(含遺物持有與每場獨立訂閱)、事件匯流排(含重入保護)、遺物接線(假 battle 與真實 Battle + 真實遺物資料端到端)、戰鬥事件發出點(含中毒致死)
+- 尚未覆蓋:存檔、遺物取得
  
 ## 十、環境與流程備忘
  
-- Repo:https://github.com/vault611550/HSR-STS-Roguelike
+- Repo:https://github.com/vault611550/HSR-STS-Roguelike (Claude 可自行 clone 查看已 push 的原始碼,不需貼上;**注意 repo 內的 PROGRESS.md 可能比 Project 版本舊**,以 Project 版本為準)
 - Colab 啟動步驟(token 存於 Colab Secrets 的 `GITHUB_TOKEN`,Notebook access 需開啟):
   1. Python 儲存格:取得 token,組網址 `https://{user}:{token}@github.com/{user}/HSR-STS-Roguelike.git`,clone 為 `project`
   2. `%cd project`
@@ -307,52 +366,57 @@ def format_unit / format_status / format_order / format_card / format_move / for
   5. `!uv sync`
   6. `!uv run pytest`
   - 接續未完成的功能要先 `!git switch 分支名`(clone 後通常在 main;已 merge 並刪除的分支不存在)
-- **commit 前流程(每次都要把 test、status、commit、push 分成不同儲存格,各自確認後再往下)**:
+- **指令一律在 Colab 儲存格執行**(不另開終端機):
+  - 單行指令用 `!指令`
+  - 多行指令用 `%%bash`(必須是儲存格第一行)
+  - `!` 指令裡的 `{...}` 會被 Python 當運算式代換,**含大括號的指令(如 sed)一律改用 `%%bash`**;sed 找不到目標不會報錯,改完用 `grep` 或 `git diff` 確認
+- **commit 前流程(test、status、commit、push 分成不同儲存格,各自確認後再往下)**:
   1. `!uv run pytest`:確認全綠
   2. `!git status`:確認只有預期的檔案
   3. `!git add -A` + `!git commit -m "..."`
   4. `!git push`
-- 回報慣例:測試只貼最後一行(例如 `272 passed`),git 輸出正常時不貼,有異常再貼
-- 程式碼區塊慣例:`%%writefile` 區塊第一行前加 `# `(讓對話中顯示 Python 顏色),貼進 Colab 執行前要自行去除
-- 新增測試用卡牌:先放進起始牌組並移除重複 / 已驗證的卡(保持 10 張),方便觀察連動
-- PROGRESS.md 目前由使用者直接在 main 更新(已知與「main 不直接 commit」有出入,push 被拒再改走 docs/ 分支)
-- **新對話規則**:每個 MVP 開始前、或重要進度開始前(例如 MVP 內的大功能),使用者會開啟新對話。Claude 要在適當時機(功能 merge 後、準備進入下一個 MVP / 重要進度前)主動提醒,並提供「新對話交接訊息」(見第十一節格式)。devlog.md 由使用者在其他對話處理,本對話不處理
+- **commit message 一律用英文**,前綴 `feat:` / `fix:` / `test:` / `docs:` / `refactor:` / `chore:`
+- 回報慣例:測試只貼最後一行,git 輸出正常時不貼,有異常再貼
+- 程式碼區塊慣例:`%%writefile` 區塊第一行前加 `# `,貼進 Colab 執行前自行去除
+- 新增測試用卡牌:先放進起始牌組並移除重複 / 已驗證的卡(保持 10 張)
+- PROGRESS.md:功能完成時放進同一個功能分支與 PR;已 merge 後的更新才直接在 main 或走 docs/ 分支(push 被拒再改走 docs/ 分支)。每次更新後同步上傳到 Project
+- **新對話規則**:每個 MVP 開始前、或重要進度開始前,使用者會開啟新對話。Claude 要在適當時機主動提醒,並提供「新對話交接訊息」(見第十一節)。devlog.md 由使用者在其他對話處理
 - Colab 注意事項:
-  - `!` 只作用於單行,多行 heredoc 要用 `%%bash`;建立檔案用 `%%writefile 路徑`(追加用 `-a`,只執行一次)
+  - 建立檔案用 `%%writefile 路徑`(追加用 `-a`,只執行一次)
   - `%%writefile` 是整份覆蓋,改檔要貼完整檔案(小改動可用 `sed -i`)
-  - git 的進度訊息寫到 stderr,Colab 會顯示成紅字,不代表錯誤
-  - 改了程式後重玩 CLI,要重啟 runtime(執行階段 → 重新啟動工作階段)
+  - git 的進度訊息寫到 stderr,Colab 顯示成紅字不代表錯誤
+  - 改了程式後重玩 CLI,要重啟 runtime
   - 不要把含 token 的輸出或 `project/` 資料夾分享出去
-- 實際玩一場:`from ui.cli import play; play()`;一趟 run:`from ui.cli import play_run; play_run(seed=1)`(固定 seed 可重現)
-- 想試玩狼或疾走:臨時組 Battle 與牌組
+- 實際玩一場:`from ui.cli import play; play()`;一趟 run:`from ui.cli import play_run; play_run(seed=1)`;帶遺物試玩:`play_run(seed=1, relics=["懷錶", "小紅珠"])`
+- 想試玩疾走:臨時組 Battle 與牌組
 - GitHub token:Fine-grained,只授權此 repo,Contents = Read and write,90 天到期(約 2027-03 初)後重新產生
-- Git 流程:功能分支 + PR(`feature/`、`fix/`、`docs/`、`refactor/` + 簡短英文);commit 前綴 `feat:` / `fix:` / `test:` / `docs:` / `refactor:` / `chore:`
+- Git 流程:功能分支 + PR(`feature/`、`fix/`、`docs/`、`refactor/` + 簡短英文)
 - 固定 seed(除錯用):`play(seed=...)`、`play_run(seed=...)`;測試中常用 0
  
-## 十一、本次對話交接(每次收尾時填寫)
+## 十一、本次對話交接
  
-- 目前分支:`feature/map`(已 push;**發 PR 並 merge 後**回到 main)
-- 這次完成了:3-3 地圖(maps.json、load_maps、Run 進度與 rest、CLI 選路);測試 272 → 306,全過;試玩通關。MVP 3 完成
+- 目前分支:`feature/relic-trigger`(4-2 已完成並 push,**尚未發 PR / merge**)
+- 這次完成了:4-2 內部觸發機制 + 3 個遺物。事件匯流排(含重入保護)、`data/relics.json` 與 `load_relics`、`attach_relics`、`Battle` 發出三個事件與 `trigger_log`、`Run.relics`、CLI 顯示觸發訊息與 `play_run(relics=...)`;遺物平衡模擬(小紅珠偏強,維持現狀);藥水 / 主動遺物記入待辦(暫稱 4-5);測試 313 → 388,全過
 - 卡住或不確定的地方:無
-- 下次對話想從哪裡開始:**開新對話**,規劃 MVP 4
+- 下次對話想從哪裡開始:先發 PR 並 merge 4-2,再開新對話做 4-3(遺物取得)
  
-### 新對話交接訊息(開新對話時整段貼給 Claude)
+### 新對話交接訊息(4-2 merge 後,開新對話時整段貼給 Claude)
  
 ```
 我們在做 HSR 行動條 × STS 牌組構築的文字版 Roguelike(純 Python、Colab + uv、功能分支 + PR 流程)。
 請先讀取 Project 中的 PROGRESS.md(內含完整設計決策、介面、流程備忘),再用一兩句話確認目前階段與下一步。
  
-目前進度:MVP 1~3 已完成,306 個測試全過。
-下一步:MVP 4(存檔/讀檔、遺物、Boss、事件系統)。請先提出子項目拆分、順序與取捨,等我決定後再開分支寫程式。
+目前進度:MVP 1~3 與 4-1 Boss、4-2 遺物與事件匯流排已完成,388 個測試全過。
+下一步:4-3 遺物取得(打贏精英拿遺物)。請先列出設計問題與取捨,等我決定後再開分支寫程式。
  
 請遵守:
-- 回答用繁體中文,程式碼註解繁體中文、變數函式名英文
+- 回答用繁體中文,程式碼註解繁體中文、變數函式名英文;commit message 用英文
 - 一次只推進一個小步驟,給完整檔案(%%writefile 會整份覆蓋;追加用 -a 且只執行一次)
 - %%writefile 區塊第一行前加 `# `(我貼進 Colab 前會自行去除)
+- 指令都在 Colab 儲存格執行;多行或含 {} 的指令用 %%bash
 - commit 前把 test、status、commit、push 分成不同儲存格
-- 我回報測試時只貼最後一行(如 `306 passed`),git 輸出正常時不貼
+- 我回報測試時只貼最後一行,git 輸出正常時不貼
 - 設計有多種方案時列選項、取捨與建議,由我決定
-- devlog.md 由我在其他對話處理,這個對話不用管
-- PROGRESS.md 我會直接在 main 更新
+- repo 可自行 clone 查看(注意 repo 內的 PROGRESS.md 可能比 Project 版本舊,以 Project 版本為準);devlog.md 由我在其他對話處理
+- 功能完成時,PROGRESS.md 先給完整檔案,和程式碼進同一個 PR
 ```
- 
