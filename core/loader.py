@@ -178,7 +178,7 @@ def load_rewards(cards: dict, path=None) -> dict:
 
 
 # ---------- 地圖 ----------
-NODE_TYPES = ("battle", "elite", "rest")
+NODE_TYPES = ("battle", "elite", "rest", "boss")
 MAX_CHOICES = 2  # 每層最多幾個節點可選
 
 
@@ -215,6 +215,11 @@ def load_maps(encounters, path=None) -> dict:
                 raise ValueError(f"{where}: 節點數必須是 1~{MAX_CHOICES}")
             for node in layer:
                 _validate_node(node, encounters, where)
+
+            # Boss 只能單獨放在最後一層
+            has_boss = any(node["type"] == "boss" for node in layer)
+            if has_boss and (len(layer) != 1 or i != len(layers) - 1):
+                raise ValueError(f"{where}: boss 只能單獨放在最後一層")
 
         # 通關條件是打贏最後一場,所以最後一層不能休息
         if any(node["type"] == "rest" for node in layers[-1]):

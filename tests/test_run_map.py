@@ -32,7 +32,7 @@ def test_choices_are_copies():
 
 def test_advance_until_cleared():
     run = Run()
-    for _ in range(4):
+    for _ in range(6):
         assert not run.is_cleared
         run.advance_node()
     assert run.is_cleared
@@ -40,7 +40,7 @@ def test_advance_until_cleared():
 
 def test_cleared_run_rejects_map_actions():
     run = Run()
-    for _ in range(4):
+    for _ in range(6):
         run.advance_node()
     with pytest.raises(RuntimeError):
         run.current_choices()
