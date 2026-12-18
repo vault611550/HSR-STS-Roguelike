@@ -1,0 +1,23 @@
+{
+  "懷錶": {
+    "name": "懷錶",
+    "trigger": "battle_start",
+    "effects": [
+      {"type": "advance", "value": 30, "target": "self"}
+    ]
+  },
+  "小紅珠": {
+    "name": "小紅珠",
+    "trigger": "player_turn_start",
+    "effects": [
+      {"type": "heal", "value": 2, "target": "self"}
+    ]
+  },
+  "嗜血之牙": {
+    "name": "嗜血之牙",
+    "trigger": "enemy_died",
+    "effects": [
+      {"type": "heal", "value": 3, "target": "self"}
+    ]
+  }
+}
