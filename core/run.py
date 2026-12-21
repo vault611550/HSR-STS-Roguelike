@@ -18,6 +18,7 @@ PLAYER_SPEED = 100
 REWARD_COUNT = 3   # 每次獎勵提供幾張(3 選 1)
 DEFAULT_MAP = "act1"
 REST_HEAL_PERCENT = 30   # 休息回復的血量比例(%)
+SAVE_VERSION = 1   # 存檔格式版本;日後改格式時遞增,讀檔時據此判斷能否支援
 
 
 def starter_deck_names() -> list[str]:
@@ -181,3 +182,22 @@ class Run:
         name = rng.choice(candidates)
         self.relics.append(name)
         return name
+
+    # ---- 存檔 ----
+
+    def to_dict(self) -> dict:
+        """轉成可直接 json.dumps 的純資料 dict(含 version)。
+        list 一律複製,呼叫端修改回傳值不會影響這個 Run。"""
+        return {
+            "version": SAVE_VERSION,
+            "max_hp": self.max_hp,
+            "speed": self.speed,
+            "deck": list(self.deck),
+            "post_battle_heal_percent": self.post_battle_heal_percent,
+            "map_name": self.map_name,
+            "relics": list(self.relics),
+            "hp": self.hp,
+            "battles_won": self.battles_won,
+            "node_index": self.node_index,
+            "reward_offer": list(self.reward_offer),
+        }
