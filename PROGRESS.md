@@ -1,11 +1,11 @@
 # PROGRESS.md
  
-> 最後更新:2026-12-18
-> 目前階段:MVP 4 進行中;4-1 Boss、4-2 遺物與事件匯流排已 merge(PR #10),4-3 遺物取得進行中(分支 `feature/relic-reward`,程式已寫完,待確認最後一步測試、跑精英 vs 休息模擬、發 PR),下一步 4-4(存檔 / 讀檔)
+> 最後更新:2026-12-21
+> 目前階段:MVP 4 收尾中;4-1 Boss、4-2 遺物與事件匯流排、4-3 遺物取得都已 merge;4-4 存檔 / 讀檔已完成(4-4a 已 merge,4-4b 在分支 `feature/save-load-cli`,等待發 PR);下一步:決定要補 4-5 藥水 / 主動遺物,還是直接進 MVP 5,新對話開始
 
 ## 一、專案摘要
  
-HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物、遺物池資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發。**打贏精英會從 elite 遺物池隨機獲得 1 個未擁有的遺物(先遺物、後卡牌獎勵)**;`play_run(relics=[...])` 仍可指定起始遺物試玩。
+HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物、遺物池資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發。打贏精英會從 elite 遺物池隨機獲得 1 個未擁有的遺物(先遺物、後卡牌獎勵);`play_run(relics=[...])` 仍可指定起始遺物試玩。**可存檔 / 讀檔:`play_run(save_path=...)` 在每個節點之間(選路線之前)自動存成 JSON,`play_run(run=load_run(path), save_path=path)` 從存檔接續;run 結束(死亡或通關)時刪除存檔(permadeath)。**
 
 ## 二、MVP 進度
  
@@ -14,7 +14,7 @@ HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與�
 | MVP 1 | 玩家 vs 2 隻不同速度敵人,timeline 決定順序,約 10 張卡 | ✅ 完成 | 2026-12-09 |
 | MVP 2 | 時間延遲卡、拉條/推條、敵人意圖、狀態效果、JSON 資料化 | ✅ 完成 | 2026-12-15 |
 | MVP 3 | 完整 run:地圖、獎勵選牌、牌組成長 | ✅ 完成 | 2026-12-17 |
-| MVP 4 | Boss、遺物(含內部觸發機制)、存檔/讀檔 | 🔄 進行中 | - |
+| MVP 4 | Boss、遺物(含內部觸發機制)、存檔/讀檔 | 🔄 收尾中(4-1~4-4 完成;4-5 藥水待決定) | - |
 | MVP 5 | 平衡性模擬(AI 自動對戰統計) | ⬜ 未開始 | - |
 | MVP 6 | pygame 桌面 UI + PyInstaller 打包 | ⬜ 未開始 | - |
  
@@ -24,8 +24,10 @@ MVP 4 子項目(依序):
 |---|---|
 | 4-1 Boss(boss 節點、狼王、6 層地圖) | ✅ 完成 |
 | 4-2 內部觸發機制 + 2~3 個遺物 | ✅ 完成(PR #10 已 merge) |
-| 4-3 遺物取得(打贏精英拿遺物) | 🔄 進行中(資料、載入、`grant_relic`、CLI 接線已寫完;待確認最後一步測試、跑模擬、發 PR) |
-| 4-4 存檔/讀檔(`Run` 轉 JSON,節點之間存) | ⬜ |
+| 4-3 遺物取得(打贏精英拿遺物) | ✅ 完成(已 merge) |
+| 4-4a 存檔核心(`Run.to_dict` / `from_dict`、`core/savegame.py`) | ✅ 完成(已 merge) |
+| 4-4b 存檔接上 CLI(`play_run` 的 `save_path` 與 `run` 參數、`delete_save`) | ✅ 完成(`feature/save-load-cli`,508 passed,Colab 手動試玩通關、存檔接續確認) |
+| 4-5 藥水 / 主動遺物 | ⬜ 待決定(補做或直接進 MVP 5) |
  
 狀態圖示:⬜ 未開始 / 🔄 進行中 / ✅ 完成
  
@@ -48,7 +50,8 @@ project/
 │   ├── policies.py      # greedy_policy(用 can_play 判斷)
 │   ├── relics.py        # attach_relics(把遺物資料接到 battle.events)
 │   ├── targeting.py     # needs_target
-│   ├── run.py           # Run(純資料:hp / max_hp / speed / 卡名清單 / 遺物名清單 / reward_offer / map_name / node_index;grant_relic)
+│   ├── run.py           # Run(純資料:hp / max_hp / speed / 卡名清單 / 遺物名清單 / reward_offer / map_name / node_index;grant_relic;to_dict / from_dict;SAVE_VERSION)
+│   ├── savegame.py      # save_run / load_run / delete_save(存檔檔案讀寫;路徑由呼叫端傳入)
 │   └── timeline.py      # Timeline(Fraction;add / remove / delay / advance / next_actor / peek_order)
 ├── data/
 │   ├── cards.json       # 11 張卡牌
@@ -59,13 +62,14 @@ project/
 │   ├── maps.json        # act1(6 層,第 3 層休息 / 精英二選一,第 5 層休息,第 6 層 Boss)
 │   ├── relics.json      # 懷錶 / 小紅珠 / 嗜血之牙(trigger + effects)
 │   └── relic_pools.json # elite 池(目前 = 全部 3 個遺物)
+├── saves/               # 遊戲存檔(.gitignore 已排除,不進版控)
 ├── ui/
 │   ├── __init__.py      # 空檔
-│   └── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、format_map、format_node、format_trigger、format_relics、human policy、各種 format_*
-├── tests/               # 56 個測試檔,預期共 413 個測試(406 已確認,最後 7 個待確認)
+│   └── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、_start_run、_autosave、_clear_save、format_map、format_node、format_trigger、format_relics、format_resume、human policy、各種 format_*
+├── tests/               # 62 個測試檔,508 個測試(全過,Colab 已確認)
 ├── pyproject.toml       # uv 管理,pytest 為 dev 依賴,含 pytest 設定
 ├── uv.lock              # 需 commit
-├── .gitignore
+├── .gitignore           # 含 saves/
 ├── README.md            # 未建立
 └── PROGRESS.md
 ```
@@ -152,6 +156,7 @@ def make_enemy(key) -> Enemy; make_encounter(name) -> list[Enemy]
  
 # core/run.py
 PLAYER_MAX_HP = 80; PLAYER_SPEED = 100; REWARD_COUNT = 3; DEFAULT_MAP = "act1"; REST_HEAL_PERCENT = 30
+SAVE_VERSION = 1                                     # 存檔格式版本;日後改格式時遞增
 @dataclass
 class Run:
     max_hp; speed; deck: list[str]                   # 卡名清單
@@ -174,6 +179,21 @@ class Run:
     def grant_relic(self, rng, pool="elite") -> str | None
         # 從池中排除已擁有的遺物後 rng.choice 抽 1 個,直接加入 relics 並回傳名稱;池內都已擁有 -> None
         # run 已結束 -> RuntimeError;池名不存在 -> ValueError(失敗時 relics 不變);沒有「待處理」狀態
+    def to_dict(self) -> dict                        # 純資料(可直接 json.dumps),含 version 與全部欄位;list 一律複製
+    @classmethod
+    def from_dict(cls, data) -> Run
+        # 壞資料一律 ValueError 並指出欄位:版本不符 / 非 dict / 未知或缺少欄位 / 型別錯誤(bool 不算整數)
+        # 內容:max_hp、speed、卡名、遺物名、地圖名等交給 __post_init__;hp 必須 1<=hp<=max_hp(已死亡的 run 不讀回);
+        #       battles_won>=0;0<=node_index<=層數(等於層數 = 已通關);reward_offer 卡名存在、不重複、<=REWARD_COUNT(不驗證屬於哪個池)
+        # init=False 的欄位在建構後以 setattr 設回,全部驗證完才賦值;reward_offer 複製,不與傳入的 dict 共用
+ 
+# core/savegame.py(純邏輯,沒有 print / input;路徑由呼叫端傳入,str 或 Path 皆可)
+def save_run(run, path) -> None
+    # run.is_over -> RuntimeError(不建資料夾、不動舊檔);自動建立缺少的上層資料夾
+    # 原子寫入:先寫同資料夾的 .tmp 再 os.replace;失敗時清掉暫存檔、舊存檔不變;JSON:utf-8、ensure_ascii=False、indent=2
+def load_run(path) -> Run
+    # 檔案不存在 -> FileNotFoundError(與「存檔壞了」分開);JSON 損壞 / 空檔 / 非 UTF-8 / 內容不合法 -> ValueError,訊息帶檔名
+def delete_save(path) -> None                        # 檔案不存在不算錯誤(missing_ok);只刪檔案,不動資料夾
  
 # core/battle.py
 HAND_SIZE = 5; DEFAULT_ENERGY = 3; MAX_ACTIONS = 1000; PREVIEW_MIN = 5; PREVIEW_LIMIT = 10
@@ -193,10 +213,17 @@ class Battle:
  
 # ui/cli.py
 def play(seed=None, input_fn=input, print_fn=print) -> BattleResult
-def play_run(seed=None, map_name="act1", input_fn=input, print_fn=print, policy=None, relics=None) -> Run
+def play_run(seed=None, map_name="act1", input_fn=input, print_fn=print, policy=None, relics=None, save_path=None, run=None) -> Run
     # 照地圖走;二選一時用 input_fn 選路線;勝利(最後一層除外)後 3 選 1;policy 只管戰鬥出牌
     # relics = 起始遺物名清單(試玩與測試用);有遺物時開頭印「遺物:...」,戰鬥中每次觸發印「遺物觸發:名稱」
     # elite 節點勝利後(在 advance_node 與卡牌獎勵之前)呼叫 run.grant_relic(rng),印「獲得遺物:名稱」或「沒有可拿的遺物」
+    # save_path:有給才存檔。存檔點 = while 迴圈最開頭(節點之間、選路線之前;此時獎勵已處理完,reward_offer 必為空;開局第 0 層也會存;通關後不再存)
+    #           存檔是靜默的(沒有訊息);run 結束(打輸 / 通關)時 delete_save;存檔或刪檔遇到 OSError 只印警告、不中斷遊戲,其他例外照常往上丟
+    # run:從既有的 Run 接續(例如 load_run 讀回來的);直接修改並回傳同一個物件;地圖用 run.map_name(忽略 map_name 參數);
+    #     接續時印一行 format_resume(「繼續存檔:第 N/總層數 層,血量 X/Y」),然後(有遺物時)印遺物;亂數用新的 seed
+    #     不合法組合在開打前丟 ValueError(沒有任何輸出、沒有存檔):run 與 relics 同時給 / run 已結束 / run.reward_offer 非空
+def _start_run(map_name, relics, run) -> Run         # 新 run 或接續既有 run 的驗證與準備
+def format_resume(run) -> str
 def make_human_policy(input_fn=input, print_fn=print)
 def format_unit / format_status / format_order / format_card / format_move / format_intents / format_enemy_action / format_poison / format_map / format_node / format_trigger / format_relics
 # NODE_LABELS: battle 戰鬥 / elite 精英 / rest 休息 / boss Boss
@@ -220,9 +247,10 @@ def format_unit / format_status / format_order / format_card / format_move / for
   - 小紅珠(暫名):`player_turn_start`,回復自己 2 血
   - 嗜血之牙(暫名):`enemy_died`,回復自己 3 血
 - 遺物池(`data/relic_pools.json`):elite = 懷錶、小紅珠、嗜血之牙(打贏 act1 第 3 層精英時隨機給 1 個未擁有的)
+- 存檔:JSON,版本 `SAVE_VERSION = 1`,欄位 = `Run.to_dict()` 的 11 個鍵(version、max_hp、speed、deck、post_battle_heal_percent、map_name、relics、hp、battles_won、node_index、reward_offer);範例路徑 `saves/run.json`
 - 模擬(greedy_policy,各 200 場整趟,有獎勵就拿):休息路線 200/200 通關、平均剩約 46 血(最低 11);精英路線 196/200、平均剩約 32(最低 3)
 - 遺物模擬(greedy_policy,隨機拿獎勵,各 200 場,2026-12-18;**這是「一開始就持有遺物」的情況,不是精英掉落**;平均剩血,休息路線 / 精英路線):無遺物 44.4 / 32.5(精英路線 6 場死在 Boss);懷錶 47.1 / 38.2;**小紅珠 57.9 / 58.6**;嗜血之牙 47.4 / 47.6;三個全有 62.7 / 62.7。小紅珠明顯最強(每回合觸發,累積量比休息節點還多),目前維持現狀(選項 A),日後可改成有條件觸發(選項 C)
-- **尚未做**:4-3 完成後的「精英掉落」模擬(精英路線拿到遺物 vs 休息路線,看精英是否變得明顯強於休息;只有精英路線能拿到遺物,且遺物只在第 3 層之後的戰鬥生效)
+- **已略過**:4-3 的「精英掉落」模擬(2026-12-21 決定):手動試玩精英路線沒有明顯問題,完整平衡等所有功能完善後統一測試(MVP 5)
  
 ## 六、已定案的設計決策
  
@@ -308,22 +336,34 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 2026-12-18 | 遺物直接加入 `Run.relics`,不設待處理欄位(不新增 `relic_offer`);遺物變多改 3 選 1 時再加 | 現在加是多餘的結構;不擅自擴大範圍 |
 | 2026-12-18 | `Run.grant_relic(rng, pool="elite")` 獨立方法,由 `play_run` 在 elite 勝利後呼叫(上層協調者模式);池內都已擁有回傳 `None`(正常情況,CLI 顯示「沒有可拿的遺物」);run 已結束 -> `RuntimeError`(與 `offer_rewards` 一致);池名不存在 -> `ValueError`;失敗時 `relics` 不變 | 與 `offer_rewards` 一致;`finish_battle` 只吃 battle,不好判斷是否精英;池抽完是正常情況不是錯誤,池名打錯才是程式錯誤 |
 | 2026-12-18 | 精英勝利後順序:先遺物、後卡牌獎勵;日後再考慮讓玩家自由選擇順序(例如暫時跳過某項獎勵,像 STS 有「獲得卡牌時給金幣」之類遺物時,先拿遺物再拿卡牌較有利) | 目前遺物與卡牌都不足,看不出順序優勢;遺物是精英的獨特獎勵,放前面較有存在感 |
-| 2026-12-18 | 4-3 先維持小紅珠現狀,不改數值;4-3 完成後跑一次精英掉落模擬,看精英路線是否因遺物明顯強於休息,再決定要不要動,統一平衡留到 MVP 5 | 避免擴大範圍;遺物取得後一趟 run 只拿到少數遺物,實際影響較小 |
+| 2026-12-18 | 4-3 先維持小紅珠現狀,不改數值 | 避免擴大範圍;遺物取得後一趟 run 只拿到少數遺物,實際影響較小 |
 | 2026-12-18 | 程式碼區塊一律標註語言(` ```python `、` ```json `、` ```bash `)以便醒目提示 | 先前漏標導致沒有語法上色(使用者發現) |
 | 2026-12-18 | 修改既有檔案的少量行一律用 `sed`(含 `{}` 的用 `%%bash`);新增整段多行方法用 `cat >> 檔案 <<'EOF'` 追加;sed 改完要用 `grep` 或 `git diff` 確認(找不到目標不會報錯) | 使用者偏好;避免 `%%writefile` 整份覆蓋改壞檔案 |
+| 2026-12-21 | 略過 4-3 的精英掉落模擬;手動試玩沒有明顯問題,完整平衡(精英 vs 休息、小紅珠強度等)等所有功能完善後統一測試(MVP 5) | 現在調數值可能白工;功能(存檔、藥水等)還會影響平衡 |
+| 2026-12-21 | 4-4 拆成兩個 PR:4-4a(核心:序列化 + 檔案讀寫)、4-4b(CLI) | 每步可測試,PR 小 |
+| 2026-12-21 | 存檔格式:`Run.to_dict()` / `from_dict()`,存全部欄位 + `version`(`SAVE_VERSION = 1`);版本不符直接拒絕,目前沒有遷移機制;不採「只存不能由別處算出的欄位」 | 成本幾乎是零;`version` 是之後最難補的東西;`Run` 全是純資料(2026-12-15 的設計),直接序列化 |
+| 2026-12-21 | 存檔時機:只在節點之間存,戰鬥中不存;資料層(`to_dict` / `from_dict`)支援 `reward_offer` 非空,CLI 第一版只在獎勵處理完後存,且不支援從獎勵畫面接續(丟 `ValueError`) | 核心不用改第二次,CLI 不一次做太多;`reward_offer` 本來就是純資料 |
+| 2026-12-21 | 亂數:不存 rng,讀檔後用新的 `Random(seed)`(選項 A),結果可能和原本不同;後續考慮升級成選項 C(seed + 依節點推導子 seed,`play_run` 的 rng 不再貫穿整趟) | 最簡單;`getstate()` 太脆弱(與 Python 版本綁定);C 要動 2026-12-16「同一個 rng 貫穿」的設計與既有測試,範圍較大 |
+| 2026-12-21 | `from_dict`:先 `__post_init__` 建構、再 `setattr` 設定 `init=False` 欄位(選項 A),不改既有 `Run` 介面;型別檢查先於內容檢查(否則壞資料變 `TypeError`);bool 不算整數;`hp >= 1`(已死亡的 run 不讀回);`node_index` 範圍 0 到層數;`reward_offer` 只驗卡名存在 / 不重複 / 數量,不驗證屬於哪個池(存檔沒存池名,日後分池時壞檔案可能混進別池的卡) | 規則只有一份(卡名等交給 `__post_init__`);壞檔案一律 `ValueError` 並指出欄位(比照 loader) |
+| 2026-12-21 | 存檔讀寫放 `core/savegame.py`(純邏輯,路徑由呼叫端傳入),不放 `ui/`;原子寫入(同資料夾 `.tmp` + `os.replace`,失敗清暫存檔、舊檔不變);自動建立上層資料夾;已結束的 run 不能存(`RuntimeError`,避免產生自己讀不回來的檔);檔案不存在 `load_run` 丟 `FileNotFoundError`(與 `ValueError` 的壞檔分開),先不做 `has_save`;不加 `fsync` | pygame 版也要共用;Colab 斷線時不能把舊存檔寫壞;「沒有存檔」與「存檔壞了」是不同情況;斷線不是斷電,`fsync` 沒有實際好處 |
+| 2026-12-21 | permadeath:打輸與通關時 `delete_save`(檔案不存在不算錯誤,只刪檔不動資料夾),存檔永遠代表「進行中的 run」;除錯時不傳 `save_path` 即可 | 比照 STS;避免讀到過期存檔,也避免「存檔重讀」 |
+| 2026-12-21 | `play_run(save_path=None, run=None)`:存檔點在 while 迴圈最開頭(選路線之前,一處就涵蓋休息與戰鬥兩條路徑,開局也會存);存檔靜默不印訊息、讀檔印一行 `format_resume`;存檔 / 刪檔遇到 `OSError` 只警告不中斷,其他例外照常丟;`run` 與 `relics` 互斥(`ValueError`)、`map_name` 在有 `run` 時忽略(docstring 說明;不改預設值以免動既有介面)、`run.is_over` / `reward_offer` 非空 -> `ValueError`;不合法組合在開打前就丟,沒有輸出也不存檔;`play_run` 直接修改並回傳傳入的 `Run`;「準備 run」抽成 `_start_run` | 資訊精簡;玩家不會因存檔失敗丟掉尚未存的進度,但程式錯誤不被吞掉;驗證集中、可單獨測試 |
+| 2026-12-21 | 「繼續」入口(開局詢問繼續 / 新遊戲、`continue_run`)先不做,目前接續靠手動 `play_run(run=load_run(path), save_path=path)`;日後再加 | 先讓存檔機制站穩;範圍控制 |
  
 ## 七、待辦事項
  
 ### 下一步(最多 3 項)
-- [ ] 確認 `feature/relic-reward` 最後一步(`play_run` 精英掉落 + `tests/test_cli_relic_reward.py`)已執行:`uv run pytest` 預期 **413 passed**,再 commit(`feat: grant relic after elite battle in play_run`)/ push;先 `git diff ui/cli.py` 確認 sed 兩處都有改到
-- [ ] 實際試玩 `play_run(seed=1)` 走精英路線,確認手感;再跑一次性的模擬腳本(不進 repo):比較精英路線(拿遺物)與休息路線的通關率與平均剩血,結果記入第五節,再決定要不要動數值
-- [ ] 4-3 收尾:PROGRESS.md 與程式碼同一個 PR(`feature/relic-reward`),發 PR、merge、同步 main、刪分支;之後**開新對話**做 4-4(存檔 / 讀檔),先列設計問題與取捨
+- [ ] **新對話**:4-4 發 PR 並 merge 後,決定 MVP 4 收尾方式:補 4-5 藥水 / 主動遺物,還是直接進 MVP 5 平衡模擬(先列取捨,由使用者決定)
+- [ ] 4-4 的後續小項目(視需要,可在 MVP 4 收尾或之後做):「繼續」入口(開局偵測存檔、詢問繼續 / 新遊戲)、Colab 存檔位置(`saves/` 在 runtime 被回收時會消失,日後可掛 Google Drive)
+- [ ] 若補 4-5 藥水:要先決定藥水算不算時間成本與拉條規則、`policy` 介面如何擴充(新的回傳形式,最好在 MVP 5 模擬前定案)、`Run.potions` 格數上限與取得方式、是否只限玩家回合使用
 
 ### 之後
+- [ ] 存檔亂數升級成選項 C(seed + 依節點推導子 seed),讀檔後該節點可重現;要改 `play_run` 的 rng 使用方式與既有測試
+- [ ] 存檔多槽位 / 存檔版本遷移(`SAVE_VERSION` 升級時的舊檔處理);從獎勵畫面接續(`reward_offer` 非空)
 - [ ] 遺物變多後,獲得方式升級成 3 選 1(要加 `Run.relic_offer` 或類似的待處理欄位,比照 `reward_offer`)
 - [ ] 遺物來源擴充(其他節點、商店等)與精英/休息取捨的調整
 - [ ] 獎勵順序可自由選擇或暫時跳過(遺物與卡牌獎勵並存時)
-- [ ] 藥水系統 / 主動遺物(暫稱 4-5);要先決定:藥水算不算時間成本與拉條規則、`policy` 介面如何擴充(新的回傳形式,最好在 MVP 5 模擬前定案)、`Run.potions` 格數上限與取得方式、是否只限玩家回合使用
+- [ ] 藥水系統 / 主動遺物(暫稱 4-5)
 - [ ] 小紅珠改成有條件觸發(選項 C,例如血量低於一半才回血),需要遺物資料的「條件」欄位;視實際遊玩與 MVP 5 模擬決定
 - [ ] 遺物目標 `all_enemies`(例如戰鬥開始對全體施加易傷),`_resolve_target` 要能回傳多個目標,所有 handler 與 loader 驗證要跟著改
 - [ ] 更多事件(`card_played`、`damage_taken` 等),有遺物需要再加;需評估連鎖風險
@@ -352,31 +392,38 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 問題 | 嚴重度 | 備註 |
 |---|---|---|
 | 敵人也有拉條時可能無限回合 | 中 | 目前只有玩家能拉條且每回合一次;run() 的 max_actions 為兜底 |
-| 精英路線可能因遺物掉落而比休息路線更賺 | 中 | 精英掉落後,拿到小紅珠的精英路線可能讓二選一失去取捨;先維持現狀,4-3 收尾前跑精英掉落模擬確認,再決定是否調整 |
+| 精英路線可能因遺物掉落而比休息路線更賺 | 中 | 精英掉落已實作,手動試玩沒有明顯問題,但尚未模擬;留到 MVP 5 統一平衡(2026-12-21 決定) |
 | 數值平衡未調整 | 低 | 普通敵人偏弱;Boss 對 greedy_policy 已有壓力(見第五節),待手動試玩或 MVP 5 模擬 |
 | 小紅珠明顯強於其他遺物 | 低 | 模擬見第五節;目前維持現狀,日後改有條件觸發(選項 C)或在 MVP 5 統一調整;一趟 run 只會拿到少數遺物,實際影響較小 |
 | 回合開始類遺物可能繞過「每回合一次拉條」 | 低 | 事件匯流排已有重入保護,但遺物的 advance 效果不經過 `play_card`,不受 `_advance_used` 限制;目前回合開始遺物只有回血,新增時避開 `advance` |
 | 遺物觸發訊息在整個 `step` 結束後才印 | 低 | 玩家回合的訊息出現在出牌之後、「你的回合結束」之前;`trigger_log` 的取捨,必要時改 `on_trigger` 回呼 |
 | 精英節點出現在最後一層時仍會給遺物 | 低 | 目前正式地圖最後一層是 Boss,不會發生;若日後地圖最後一層可放精英,要決定是否略過 |
-| 讀檔後亂數結果可能不一致 | 低 | `rng` 在 `play_run` 不在 `Run`;4-4 決定存狀態或依節點推 seed |
+| 讀檔後亂數結果與原本不同 | 低 | 已決定先接受(選項 A,2026-12-21):`rng` 在 `play_run` 不在 `Run`,讀檔後洗牌與獎勵會重抽;升級成選項 C 見待辦 |
+| 存檔只存 `Run` 純資料:戰鬥中途與獎勵畫面都不能存 / 接續 | 低 | 已決定的範圍(2026-12-21);`reward_offer` 非空的存檔在 `play_run` 會丟 `ValueError`,只可能是手動改檔或日後版本產生 |
+| 存檔格式改版時沒有遷移機制 | 低 | `from_dict` 對 `version` 不符的存檔直接 `ValueError`;`Run` 新增欄位時要遞增 `SAVE_VERSION` 並決定舊檔如何處理 |
+| 存檔 `saves/` 在 Colab runtime 被回收時會消失 | 低 | Colab 檔案系統不是永久儲存;日後可掛 Google Drive 或在桌面版存使用者資料夾;「重新啟動工作階段」會保留檔案,「中斷連線並刪除」會清掉 |
+| 目前沒有「繼續」入口 | 低 | 接續要手動 `play_run(run=load_run(path), save_path=path)`;日後補開局偵測存檔(見待辦) |
 | 獎勵池目前全卡均勻抽,可抽到已有的卡 | 低 | 卡牌擴充後加稀有度與加權 |
 | greedy_policy 不懂狀態、時間成本,也不判斷血量已滿別出包紮 | 低 | MVP 5 前升級策略 |
 | 連擊逐段捨去,在易傷 / 虛弱下總傷害偏低 | 低 | 已知取捨 |
 | 預覽中同名敵人分不出誰是誰 | 低 | 遭遇已限制不可同名 |
 | 排版 3 在敵人多時畫面可能過長 | 低 | 敵人變多後再評估 |
 | Entity.speed 與 Timeline 內 speed 可能不同步 | 低 | 加速/減速時處理 |
-| PyInstaller 打包時 data/ 資料檔需額外處理 | 低 | MVP 6 |
-| Colab 改程式後重玩 CLI 會跑到舊版模組 | 低 | 重啟 runtime;pytest 在新子行程跑 |
+| PyInstaller 打包時 data/ 資料檔需額外處理 | 低 | MVP 6;存檔路徑也要改成使用者資料夾 |
+| Colab 改程式後重玩 CLI 會跑到舊版模組 | 低 | 重啟 runtime(「重新啟動工作階段」,檔案保留);pytest 在新子行程跑。2026-12-21 實際遇到:`play_run() got an unexpected keyword argument 'run'` |
 | `%%writefile` 貼片段會整份覆蓋、清空原檔 | 低 | 改既有檔案用 `sed`(或給完整檔案);追加用 `-a` / `cat >>` 且只執行一次;commit 前先確認測試全綠 |
-| `sed` 找不到目標不會報錯 | 低 | 改完用 `grep` 或 `git diff` 確認每一處都有改到 |
+| `sed` 找不到目標不會報錯,也可能命中多處 | 低 | 改完用 `grep` 或 `git diff` 確認每一處都有改到、且數量正確;用「泛用錨點」(例如 `^    print_fn("")$`)要先確認整個檔案只有一處符合。2026-12-21 實際遇到:誤插入 2 處 `_clear_save`,靠 `grep -c` 發現 |
 | Colab session 斷線 / runtime 重置 | 低 | 每個小步驟完成即 commit / push;重置後走啟動流程並 `git switch` 回功能分支 |
 | repo 內的 PROGRESS.md 可能落後於 Project 版本 | 低 | 曾發生:repo 停在 MVP 3 版本;每次更新後記得 commit / push,並同步上傳到 Project |
+| main 上的 PROGRESS.md 與功能分支分歧 | 低 | 曾發生(2026-12-21):main 先有 docs commit,分支覆蓋 PROGRESS.md 前要先 `git merge origin/main`,否則 PR 衝突 |
+| 新分支第一次 push 會報 `no upstream branch` | 低 | 不是錯誤;第一次用 `!git push -u origin HEAD`,之後直接 `git push` |
  
 ## 九、測試狀態
  
-- 預期 56 個測試檔 / 413 個測試全過(執行:`uv run pytest`);**已確認 406 passed**(到 `grant_relic` 為止),最後新增的 `test_cli_relic_reward.py`(7 個)在 Claude 的本機環境驗證過 413 passed,**使用者尚未在 Colab 回報結果**
-- 已覆蓋:Timeline、Entity、effects、狀態規則、Deck、Battle、Enemy、狼、哥布林威嚇、policies、content、targeting、CLI(含 play_run、獎勵選牌、遺物觸發訊息、精英遺物掉落)、loader(各種壞資料,含遺物、遺物池)、遭遇、地圖(載入驗證、進度、休息、CLI 選路、boss 節點)、狼王資料與招式循環、Run(含遺物持有、每場獨立訂閱、`grant_relic`)、事件匯流排(含重入保護)、遺物接線(假 battle 與真實 Battle + 真實遺物資料端到端)、戰鬥事件發出點(含中毒致死)
-- 尚未覆蓋:存檔
+- 62 個測試檔 / 508 個測試全過(執行:`uv run pytest`),Colab 已確認(2026-12-21)
+- 已覆蓋:Timeline、Entity、effects、狀態規則、Deck、Battle、Enemy、狼、哥布林威嚇、policies、content、targeting、CLI(含 play_run、獎勵選牌、遺物觸發訊息、精英遺物掉落、存檔與接續)、loader(各種壞資料,含遺物、遺物池)、遭遇、地圖(載入驗證、進度、休息、CLI 選路、boss 節點)、狼王資料與招式循環、Run(含遺物持有、每場獨立訂閱、`grant_relic`、`to_dict` / `from_dict` 來回轉換與各種壞資料)、事件匯流排(含重入保護)、遺物接線(假 battle 與真實 Battle + 真實遺物資料端到端)、戰鬥事件發出點(含中毒致死)、savegame(讀寫、原子寫入失敗保留舊檔、壞 JSON / 空檔 / 非 UTF-8、`delete_save`)、play_run 存檔(每節點存檔、選路線前已存、結束刪檔、存檔失敗只警告、非 `OSError` 不被吞掉、存檔不改變輸出)、play_run 接續(狀態接續、不合法組合、斷線後從存檔接續端到端)
+- 手動試玩(2026-12-21):`play_run(seed=1, save_path=...)` 打到中途中斷、重啟後 `play_run(run=load_run(...), save_path=...)` 接續並通關,存檔內容與訊息正確
+- 尚未覆蓋:Colab 以外環境的存檔路徑(桌面版 / PyInstaller)
  
 ## 十、環境與流程備忘
  
@@ -399,20 +446,22 @@ def format_unit / format_status / format_order / format_card / format_move / for
   1. `!uv run pytest`:確認全綠
   2. `!git status`:確認只有預期的檔案
   3. `!git add -A` + `!git commit -m "..."`
-  4. `!git push`
+  4. `!git push`(新分支第一次用 `!git push -u origin HEAD`)
 - **commit message 一律用英文**,前綴 `feat:` / `fix:` / `test:` / `docs:` / `refactor:` / `chore:`
 - 回報慣例:測試只貼最後一行,git 輸出正常時不貼,有異常再貼
 - 程式碼區塊慣例:`%%writefile` 區塊第一行前加 `# `,貼進 Colab 執行前自行去除
 - 新增測試用卡牌:先放進起始牌組並移除重複 / 已驗證的卡(保持 10 張)
-- PROGRESS.md:功能完成時放進同一個功能分支與 PR;已 merge 後的更新才直接在 main 或走 docs/ 分支(push 被拒再改走 docs/ 分支)。每次更新後同步上傳到 Project
+- PROGRESS.md:功能完成時放進同一個功能分支與 PR;已 merge 後的更新才直接在 main 或走 docs/ 分支(push 被拒再改走 docs/ 分支)。**覆蓋 PROGRESS.md 前,先確認 main 有沒有新的 docs commit:`git fetch` 後 `git merge origin/main` 進功能分支。** 每次更新後同步上傳到 Project。若一個功能拆成多個 PR(如 4-4a / 4-4b),前面的 PR 可以不改 PROGRESS.md,最後一個 PR 一次寫入
 - **新對話規則**:每個 MVP 開始前、或重要進度開始前,使用者會開啟新對話。Claude 要在適當時機主動提醒,並提供「新對話交接訊息」(見第十一節)。devlog.md 由使用者在其他對話處理
 - Colab 注意事項:
   - 建立檔案用 `%%writefile 路徑`(追加用 `-a`,只執行一次)
   - `%%writefile` 是整份覆蓋,改檔小改動用 `sed -i`,大改動貼完整檔案
   - git 的進度訊息寫到 stderr,Colab 顯示成紅字不代表錯誤
-  - 改了程式後重玩 CLI,要重啟 runtime
+  - 改了程式後重玩 CLI,要「重新啟動工作階段」(檔案保留;不要選「中斷連線並刪除執行階段」);重啟後工作目錄會重設,先 `%cd project`
   - 不要把含 token 的輸出或 `project/` 資料夾分享出去
+  - `saves/` 已在 `.gitignore`,存檔不會進版控
 - 實際玩一場:`from ui.cli import play; play()`;一趟 run:`from ui.cli import play_run; play_run(seed=1)`;帶遺物試玩:`play_run(seed=1, relics=["懷錶", "小紅珠"])`;走精英路線(第 3 層選 2)可拿到遺物
+- 存檔試玩:`play_run(seed=1, save_path="saves/run.json")`(打到中途可中斷儲存格);接續:`from core.savegame import load_run; play_run(run=load_run("saves/run.json"), save_path="saves/run.json")`
 - 想試玩疾走:臨時組 Battle 與牌組
 - GitHub token:Fine-grained,只授權此 repo,Contents = Read and write,90 天到期(約 2027-03 初)後重新產生
 - Git 流程:功能分支 + PR(`feature/`、`fix/`、`docs/`、`refactor/` + 簡短英文)
@@ -420,24 +469,24 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 ## 十一、本次對話交接
  
-- 目前分支:`feature/relic-reward`(**尚未發 PR / merge**;4-2 的 `feature/relic-trigger` 已 merge 為 PR #10)
-- 這次完成了:4-3 的程式部分。`data/relic_pools.json` 與 `load_relic_pools`(398 passed,已 push)、`content.py` 的 `RELIC_POOL_DATA` 與 `Run.grant_relic`(406 passed,已 push)、`play_run` 在 elite 勝利後呼叫 `grant_relic` 並印「獲得遺物」(先遺物、後卡牌)與 `tests/test_cli_relic_reward.py`(Claude 本機驗證 413 passed,**使用者還沒回報 Colab 結果、也還沒 commit**);4-3 設計問題 1~8 全部定案(見第六節)
-- 卡住或不確定的地方:最後一步的 sed 兩處是否都改到、413 是否全過,待使用者確認;精英掉落對平衡的影響還沒模擬
-- 下次對話想從哪裡開始:先完成上面「下一步」三項(確認並 commit 最後一步、試玩 + 模擬、PROGRESS.md 與 PR),4-3 merge 後再開新對話做 4-4
+- 目前分支:`feature/save-load-cli`(4-4b;PR 發出並 merge 後,同步 main 並刪除此分支)。4-4a 的 PR 已 merge(未改 PROGRESS.md)
+- 這次完成了:4-4 存檔 / 讀檔全部。4-4a:`Run.to_dict` / `from_dict`、`SAVE_VERSION`、`core/savegame.py`(`save_run` / `load_run`);4-4b:`delete_save`、`play_run(save_path=, run=)`、`_autosave` / `_clear_save` / `_start_run` / `format_resume`、`.gitignore` 加 `saves/`;測試 413 -> 508,全過(Colab 已確認);手動試玩存檔、重啟、接續、通關後存檔刪除皆正常
+- 卡住或不確定的地方:無。4-4 過程中兩個小插曲已寫入第八節:`sed` 泛用錨點命中多處(已修正)、Colab 舊模組(重啟解決)
+- 下次對話想從哪裡開始:**新對話**。先確認 4-4b 的 PR 已 merge;然後決定 MVP 4 收尾方式(補 4-5 藥水 / 主動遺物,或直接進 MVP 5 平衡模擬),先列取捨,由使用者決定
  
-### 新對話交接訊息(4-3 merge 後,開新對話時整段貼給 Claude)
+### 新對話交接訊息(4-4 merge 後,開新對話時整段貼給 Claude)
  
 ```
 我們在做 HSR 行動條 × STS 牌組構築的文字版 Roguelike(純 Python、Colab + uv、功能分支 + PR 流程)。
 請先讀取 Project 中的 PROGRESS.md(內含完整設計決策、介面、流程備忘),再用一兩句話確認目前階段與下一步。
  
-目前進度:MVP 1~3 與 4-1 Boss、4-2 遺物與事件匯流排、4-3 遺物取得(精英掉落)已完成,413 個測試全過。
-下一步:4-4 存檔/讀檔(Run 轉 JSON,節點之間存)。請先列出設計問題與取捨,等我決定後再開分支寫程式。
+目前進度:MVP 1~3 與 MVP 4 的 4-1 Boss、4-2 遺物與事件匯流排、4-3 遺物取得、4-4 存檔/讀檔(4-4a 核心、4-4b CLI)已完成,508 個測試全過。
+下一步:決定 MVP 4 怎麼收尾 —— 補 4-5 藥水/主動遺物,還是直接進 MVP 5 平衡模擬。請先列出取捨與建議,等我決定後再開分支寫程式。
  
 請遵守:
 - 回答用繁體中文,程式碼註解繁體中文、變數函式名英文;commit message 用英文
 - 程式碼區塊一律標註語言(python / json / bash)
-- 一次只推進一個小步驟;改既有檔案用 sed(含 {} 的用 %%bash),整段新方法用 cat >> 追加,新檔案用 %%writefile;改完要提醒我用 grep / git diff 確認
+- 一次只推進一個小步驟;改既有檔案用 sed(含 {} 的用 %%bash),整段新方法用 cat >> 追加,新檔案用 %%writefile;改完要提醒我用 grep / git diff 確認(sed 可能找不到目標,也可能命中多處,要確認數量)
 - %%writefile 區塊第一行前加 `# `(我貼進 Colab 前會自行去除)
 - 指令都在 Colab 儲存格執行;多行或含 {} 的指令用 %%bash
 - commit 前把 test、status、commit、push 分成不同儲存格

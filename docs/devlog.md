@@ -1319,3 +1319,460 @@
 - Update `test_cli_run.py`    # 1151217更新:改用兩層的測試地圖,不受正式地圖內容調整影響
 - Update `test_cli_rewards.py`    # 1151217更新:用 Python 腳本改寫,`encounters=["easy", "easy"]` 改為 `map_name="test"` 的測試地圖
  
+---
+ 
+## 1151218
+ 
+- Update `loader.py`    # 1151218更新:新增 `boss` 節點類型;4-2 新增遺物載入與驗證;4-3 新增遺物池載入與驗證(`%%writefile -a` 追加)
+  - 1 import    # 1151218更新:新增
+    - `from core.events import KNOWN_EVENTS`    # 用 `sed -i '9i ...'` 插在第 9 行;遺物的 trigger 清單只有一份,來自 `events.py`
+  - 7 constants    # 1151218更新:由 6 個增為 7 個
+    - `DATA_DIR` : Path    # 以模組檔案位置計算,不依賴工作目錄
+    - `_CARD_KEYS = {"name", "cost", "effects"}`    # 卡牌允許的欄位
+    - `_EFFECT_KEYS = {"type", "value", "name", "target"}`    # 效果允許的欄位
+    - `_ENEMY_KEYS = {"name", "max_hp", "speed", "moves"}`    # 敵人允許的欄位
+    - `NODE_TYPES = ("battle", "elite", "rest", "boss")`    # 1151218更新:新增 `"boss"`(用 `sed` 改);節點類型
+    - `MAX_CHOICES = 2`    # 每層最多幾個節點可選
+    - `_RELIC_KEYS = {"name", "trigger", "effects"}`    # 1151218更新:新增;遺物允許的欄位
+  - 16 functions    # 1151218更新:由 14 個增為 16 個;其餘不變
+    - `_is_int(x) -> bool`
+    - `_is_number(x) -> bool`
+    - `_read_json(path) -> object`
+    - `_require_object(data, where) -> dict`
+    - `_check_keys(data, allowed, where) -> None`
+    - `validate_effect(effect, where) -> None`
+    - `validate_card(data, where) -> None`
+    - `load_cards(path=None) -> dict`
+    - `load_decks(cards, path=None) -> dict`
+    - `load_enemies(path=None) -> dict`
+    - `load_encounters(enemies, path=None) -> dict`
+    - `load_rewards(cards, path=None) -> dict`
+    - `_validate_node(node, encounters, where) -> None`    # `boss` 與 `battle` / `elite` 一樣只允許 `type` 和 `encounter`
+    - `load_maps(encounters, path=None) -> dict`    # 1151218更新:新增 boss 位置規則(用 `sed` 插在 `_validate_node` 呼叫之後)
+      - read `maps.json`
+      - raise `ValueError` if a map is not a non-empty list
+      - raise `ValueError` if a layer does not have 1 to `MAX_CHOICES` nodes
+      - call `_validate_node` on every node
+      - raise `ValueError` if a `boss` node is not alone in the last layer    # 1151218更新:新增;`len(layer) != 1` 或不是最後一層都報錯
+      - raise `ValueError` if the last layer has a `rest` node    # 通關條件是打贏最後一場
+    - `load_relics(path=None) -> dict`    # 1151218更新:新增;回傳 `{遺物名: 遺物資料 dict}`
+      - read `relics.json`
+      - raise `ValueError` if there are unknown fields
+      - raise `ValueError` if `name` is not a non-empty `str`
+      - raise `ValueError` if the key does not equal `name`
+      - raise `ValueError` if `trigger` is not in `KNOWN_EVENTS`    # 打錯事件名稱載入時就報錯
+      - raise `ValueError` if `effects` is not a non-empty list
+      - call `validate_effect` on every effect    # 沿用卡牌的效果驗證,上限常數也沿用
+      - raise `ValueError` if an effect does not have `"target": "self"`    # 遺物觸發時沒有被選的目標,一律作用在自己
+    - `load_relic_pools(relics, path=None) -> dict`    # 1151218更新:新增;回傳 `{池名: [遺物名]}`;`relics` 是 `load_relics()` 的結果,用來確認池內遺物存在
+      - read `relic_pools.json`
+      - raise `ValueError` if a pool is not a non-empty list
+      - raise `ValueError` if a relic name is not in `relics`
+      - raise `ValueError` if a relic appears twice in one pool    # 比照 `load_rewards`
+      - copy every pool with `list(names)`    # 不與讀入的資料共用
+- Update `ui/cli.py`    # 1151218更新:`NODE_LABELS` 新增 `boss`(否則地圖遇到 boss 節點會 `KeyError`)
+  - `NODE_LABELS = {"battle": "戰鬥", "elite": "精英", "rest": "休息", "boss": "Boss"}`    # 用 `sed` 改
+- Update `data/enemies.json`    # 1151218更新:新增 Boss 狼王
+  - 4 enemies    # 由 3 個增為 4 個
+    - `"slime"` : 史萊姆,max_hp 30,speed 60,moves `[撞擊(傷害 6)]`
+    - `"goblin"` : 哥布林,max_hp 18,speed 110,moves `[匕首(傷害 4), 威嚇(虛弱 2)]`
+    - `"wolf"` : 狼,max_hp 24,speed 90,moves `[咬(傷害 5), 咬(傷害 5), 嚎叫(延後 20%)]`
+    - `"wolf_king"` : 狼王,max_hp 112,speed 80    # 1151218更新:新增;血量與傷害比初版草案高約 20~25%,速度與控制效果不變
+      - moves `[撕咬(傷害 12), 震天嚎叫(延後 30% + 虛弱 1), 撕咬(傷害 12), 猛撲(傷害 20)]`    # 純招式循環;不用拉條與中毒;「震天嚎叫」有 2 個效果,沒有 `"target"` = 作用在玩家,延後 30% 在「推條別人」上限 50% 以內
+- Update `data/encounters.json`    # 1151218更新:新增 Boss 遭遇
+  - 4 encounters    # 由 3 個增為 4 個
+    - `"easy"` : `["slime", "goblin"]`
+    - `"wolf_goblin"` : `["wolf", "goblin"]`
+    - `"trio"` : `["slime", "goblin", "wolf"]`
+    - `"boss_wolf_king"` : `["wolf_king"]`    # 1151218更新:新增;單獨一隻
+- Update `data/maps.json`    # 1151218更新:由 4 層增為 6 層,最後接休息與 Boss
+  - 1 map
+    - `"act1"` : 6 層    # 戰鬥 easy → 戰鬥 wolf_goblin → 休息 / 精英 trio → 戰鬥 wolf_goblin → 休息 → Boss boss_wolf_king
+- Add new file `events.py`    # 事件匯流排(Observer 模式,純邏輯);不認識 Battle、遺物或敵人,日後敵人(例如 Boss 半血變招)也能訂閱
+  - 4 constants
+    - `BATTLE_START = "battle_start"`    # 戰鬥開始
+    - `PLAYER_TURN_START = "player_turn_start"`    # 玩家回合開始(抽牌、能量回滿之後)
+    - `ENEMY_DIED = "enemy_died"`    # 敵人死亡(含死於中毒)
+    - `KNOWN_EVENTS = (BATTLE_START, PLAYER_TURN_START, ENEMY_DIED)`    # 事件名稱登記表,供匯流排與 `loader.py` 驗證
+  - A function
+    - `_check_event(event) -> None`    # 底線表示內部使用
+      - raise `ValueError` if `event` is not in `KNOWN_EVENTS`    # 擋掉打錯字
+  - A class
+    - `EventBus`
+      - 2 attributes
+        - `_handlers` : dict of str to list    # 事件名稱 -> handler 清單,依訂閱順序
+        - `_dispatching` : bool    # 重入保護旗標:處理事件期間為 `True`
+      - 3 methods
+        - `__init__() -> None`
+          - `_handlers = {name: [] for name in KNOWN_EVENTS}`
+          - `_dispatching = False`
+        - `subscribe(event, handler) -> None`    # `handler(event, payload)`
+          - call `_check_event`
+          - append `handler` to the list of `event`
+        - `emit(event, **payload) -> None`    # payload 以關鍵字參數傳入
+          - call `_check_event`
+          - return if `_dispatching` is `True`    # 重入保護:處理事件期間再發出的事件一律忽略,避免無限連鎖
+          - set `_dispatching = True`, run every handler in subscription order    # 走訪 `list(...)` 的複本,避免 handler 內訂閱而改到正在走訪的清單
+          - reset `_dispatching = False` in `finally`    # handler 丟例外時也要復原,否則之後的事件全部失效
+- Add new file `data/relics.json`    # 遺物資料;key 必須等於 `name`,`trigger` 必須在 `KNOWN_EVENTS`,效果一律要 `"target": "self"`
+  - 3 relics
+    - `"懷錶"` : trigger `battle_start`,effects `advance 30` with `"target": "self"`    # 開場自己拉條 30%,可以讓玩家搶在比自己快的敵人前面行動
+    - `"小紅珠"` : trigger `player_turn_start`,effects `heal 2` with `"target": "self"`    # 每個玩家回合開始回復 2 血(暫名)
+    - `"嗜血之牙"` : trigger `enemy_died`,effects `heal 3` with `"target": "self"`    # 每有一隻敵人死亡回復 3 血(暫名)
+- Add new file `relics.py`    # 遺物執行(純邏輯):把遺物資料接到事件匯流排;只認識「有 `player` / `events` / `trigger_log` 的 battle」,不認識 `Run`
+  - 2 functions
+    - `_make_handler(battle, relic) -> function`    # 底線表示內部使用
+      - return a `handler(event, payload)` for one relic    # 用函式包起來,避免迴圈變數被後面的遺物蓋掉(closure 陷阱)
+      - return if the player is dead    # `heal` 對死者會丟 `ValueError`,先檢查 `is_alive` 比 try/except 吞錯清楚
+      - run `apply_effect(effect, battle.player, battle.player, battle)` for every effect    # source = target = 玩家,`_resolve_target` 會回傳 `source`
+      - append the relic name to `battle.trigger_log`    # 一次觸發只記一筆,給 UI 顯示
+    - `attach_relics(battle, relics) -> None`
+      - for each relic, `battle.events.subscribe(relic["trigger"], _make_handler(battle, relic))`    # 同一事件的觸發順序 = 清單順序
+- Update `battle.py`    # 1151218更新:加入事件匯流排;`battle_start` / `player_turn_start` / `enemy_died` 三個發出點;`trigger_log` 記錄遺物觸發
+  - 5 constants
+    - `HAND_SIZE = 5`    # 規則 A(按行動抽牌):每次輪到玩家抽 5 張
+    - `DEFAULT_ENERGY = 3`    # 每次輪到玩家能量回滿
+    - `MAX_ACTIONS = 1000`    # `run()` 的行動上限,防止無限戰鬥
+    - `PREVIEW_MIN = 5`    # 行動順序預覽至少顯示幾次行動
+    - `PREVIEW_LIMIT = 10`    # 行動順序預覽最多顯示幾次(避免一行過長)
+  - A function
+    - `_has_advance(card) -> bool`    # 底線表示內部使用
+      - return `True` if any effect of the card has type `"advance"`    # 這張牌受「每回合一次」拉條限制
+  - An enum
+    - `BattleResult`    # 戰鬥結果
+      - 3 members
+        - `ONGOING = "進行中"`
+        - `WON = "勝利"`
+        - `LOST = "失敗"`
+  - A class
+    - `Battle`
+      - 13 attributes    # 1151218更新:由 10 個增為 13 個
+        - `player` : Entity    # 玩家單位
+        - `enemies` : list of Entity    # 敵人單位,以 `list(enemies)` 複製一份
+        - `deck` : Deck | None    # 只有玩家有牌組;`None` 代表不使用手牌系統
+        - `max_energy` : int    # 每回合能量上限
+        - `hand_size` : int    # 每回合抽牌數
+        - `energy` : int    # 當前能量,初始 0;能量是戰鬥規則,不放進 `Entity`
+        - `_advance_used` : bool    # 本回合是否已用過拉條(防連續行動)
+        - `last_poison_loss` : int    # 最近一次 `step` 開始時,行動者因中毒損失的血量(給 UI 顯示)
+        - `events` : EventBus    # 1151218更新:新增;事件匯流排,遺物(日後也可以是敵人)在這裡訂閱
+        - `trigger_log` : list of str    # 1151218更新:新增;最近一次 `step` 內觸發的遺物名(給 UI 顯示),每次 `step` 開頭清空
+        - `_started` : bool    # 1151218更新:新增;`battle_start` 是否已發出,初始 `False`
+        - `timeline` : Timeline    # 加入順序 = 平手順序:玩家先、敵人依列表順序
+        - `_removed` : set of int    # 已移出時間軸的單位 `id()`;不用 `==`,因為同名同血量的 dataclass 會被視為相等
+      - 1 property and 15 methods    # 方法數不變,只有 `step`、`start_player_turn`、`_remove_dead` 的內容改動
+        - `__init__(player, enemies, deck=None, max_energy=DEFAULT_ENERGY, hand_size=HAND_SIZE) -> None`
+          - raise `ValueError` if `enemies` is empty
+          - raise `ValueError` if `max_energy < 0` or `hand_size < 0`
+          - add the player and all enemies to the timeline with their own `speed`
+          - `events = EventBus()`, `trigger_log = []`, `_started = False`    # 1151218更新:新增
+        - `result -> BattleResult`    # `@property`:每次存取時重新計算
+          - return `LOST` if the player is dead    # 同時死亡判玩家失敗
+          - return `WON` if all enemies are dead
+          - otherwise return `ONGOING`
+        - `next_actor() -> object`
+          - raise `RuntimeError` if the battle is over
+          - return `timeline.next_actor()`
+        - `preview_order(min_count=PREVIEW_MIN, limit=PREVIEW_LIMIT) -> list`    # 回傳 `[(預計時間, 單位), ...]`,不改變戰鬥狀態
+          - raise `ValueError` unless `0 <= min_count <= limit`
+          - return `[]` if the battle is over
+          - `upcoming = timeline.peek_order(limit)`
+          - return `upcoming` up to the next player action (含玩家),but at least `min_count` entries    # 讓玩家看到下次輪到自己前的所有行動
+          - return all of `upcoming` if the player does not act within `limit` actions    # 已被 `limit` 截斷
+        - `step(policy) -> object`    # 1151218更新:開頭清空 `trigger_log`,第一次 `step` 發出 `battle_start`;執行一個行動者的完整回合,回傳該行動者(UI 可據此更新畫面)
+          - `policy(battle) -> (card, target)` or `None`    # `None` = 結束回合
+          - raise `RuntimeError` if the battle is over
+          - `trigger_log = []`    # 1151218更新:新增;UI 讀到的就是這一步觸發的遺物
+          - if `_started` is `False`: set it to `True` and `events.emit(BATTLE_START)`    # 1151218更新:新增;放在 `next_actor` 之前,開場拉條才會影響誰先動;呼叫端不會忘記發
+          - get the actor from `next_actor()`
+          - `last_poison_loss = _start_of_action(actor)`    # 行動開始先結算中毒
+          - return `actor` if the battle is over or the actor is dead    # 死於中毒就不行動
+          - if the actor is the player
+            - call `start_player_turn()`
+            - ask `policy` and call `play_card` until `policy` returns `None` or the battle is over
+            - call `end_player_turn()` if the battle is still ongoing    # 由迴圈負責收尾,UI 不會漏呼叫
+          - otherwise call `enemy_act(actor)`
+          - call `end_of_action(actor)` if the battle is still ongoing    # 行動結束結算易傷、虛弱
+        - `run(policy, max_actions=MAX_ACTIONS) -> BattleResult`
+          - call `step(policy)` until the battle is over
+          - raise `RuntimeError` if the number of actions reaches `max_actions`
+        - `_start_of_action(actor) -> int`    # 底線表示內部使用
+          - `lost = start_of_action(actor)`
+          - call `_remove_dead()`    # 有人因中毒死亡就移出時間軸
+          - return `lost`
+        - `start_player_turn() -> list`    # 1151218更新:抽牌與能量回滿之後發出 `player_turn_start`
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - `energy = max_energy`
+          - `_advance_used = False`
+          - draw `hand_size` cards
+          - `events.emit(PLAYER_TURN_START)`    # 1151218更新:新增;在抽牌、能量回滿之後,遺物看到的是完整的回合開始狀態
+          - return the cards drawn
+        - `end_player_turn() -> None`
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - discard the hand and set `energy = 0`
+        - `can_play(card) -> bool`    # CLI 與自動策略共用,避免選了不合法的牌;目標是否存活由呼叫端選擇
+          - return `False` if there is no deck or the battle is over
+          - return `False` if the card is not in hand
+          - return `False` if `card.cost > energy`
+          - return `False` if the card has an advance effect and `_advance_used` is `True`    # 每回合限用一次拉條
+          - otherwise return `True`
+        - `play_card(card, target) -> None`    # 玩家用:所有檢查都在改狀態之前完成,失敗時不扣能量
+          - raise `RuntimeError` if the battle is over or there is no deck
+          - raise `ValueError` if the card is not in hand
+          - raise `ValueError` if `target` is dead
+          - raise `ValueError` if `card.cost > energy`
+          - raise `ValueError` if the card has an advance effect and `_advance_used` is `True`
+          - subtract the cost, move the card to the discard pile, then call `use_card`
+          - set `_advance_used = True` if the card has an advance effect    # 效果執行成功後才記錄
+        - `enemy_act(enemy) -> None`    # 敵人用:不花能量、不看手牌
+          - raise `RuntimeError` if the battle is over
+          - raise `ValueError` if `enemy` is not in this battle    # 以 `is` 比較
+          - `move = enemy.intent`; raise `ValueError` if `move` is `None`
+          - call `use_card(move, enemy, player)`
+          - call `enemy.advance_move()`    # 執行成功才前進,預告與實際永遠一致
+        - `use_card(card, source, target) -> None`    # 底層:不管手牌與能量
+          - raise `RuntimeError` if the battle is over
+          - raise `ValueError` if `source` is dead
+          - raise `ValueError` if `target` is dead
+          - call `apply_card_effects(card, source, target, self)`, then `_remove_dead()`    # 傳入 `self`,delay / advance 要操作行動條
+        - `_require_ongoing() -> None`    # 底線表示內部使用
+          - raise `RuntimeError` if `result` is not `ONGOING`
+        - `_require_deck() -> None`
+          - raise `RuntimeError` if `deck` is `None`
+        - `_remove_dead() -> None`    # 1151218更新:每個新死亡的敵人發出 `enemy_died`
+          - remove every dead unit from the timeline (only once, tracked by `_removed`)
+          - `events.emit(ENEMY_DIED, enemy=unit)` for every newly dead enemy    # 1151218更新:新增;含死於中毒的敵人,每隻只發一次;玩家死亡不發
+- Update `content.py`    # 1151218更新:4-2 新增遺物資料;4-3 新增遺物池資料(後者用 `sed` 修改)
+  - 14 constants    # 1151218更新:由 12 個增為 14 個
+    - `CARD_DATA` : dict of dict    # `load_cards()` 的結果(載入時已驗證)
+    - `CARDS` : dict of `Card`    # 由 `Card.from_dict` 建立;`Card` 是 frozen,可以安全共用
+    - `STARTER_DECK` : dict    # `load_decks(CARD_DATA)["starter"]`;共 10 張
+    - `REWARD_DATA` : dict of list    # `load_rewards(CARD_DATA)` 的結果,目前只有 common
+    - `ENEMY_DATA` : dict of dict    # `load_enemies()` 的結果
+    - `ENCOUNTER_DATA` : dict of list    # `load_encounters(ENEMY_DATA)` 的結果
+    - `MAP_DATA` : dict of list    # `load_maps(ENCOUNTER_DATA)` 的結果
+    - `RELIC_DATA` : dict of dict    # 1151218更新:新增;`load_relics()` 的結果(載入時已驗證)
+    - `RELIC_POOL_DATA` : dict of list    # 1151218更新:新增;`load_relic_pools(RELIC_DATA)` 的結果,目前只有 elite
+    - `SLIME_ATTACK` : Card    # 撞擊
+    - `GOBLIN_ATTACK` : Card    # 匕首
+    - `GOBLIN_INTIMIDATE` : Card    # 威嚇
+    - `WOLF_BITE` : Card    # 咬
+    - `WOLF_HOWL` : Card    # 嚎叫
+  - 7 functions    # 不變
+    - `make_starter_deck() -> list[Card]`
+    - `_moves(key) -> list[Card]`
+    - `make_enemy(key) -> Enemy`
+    - `make_encounter(name) -> list[Enemy]`
+    - `make_slime() -> Enemy`
+    - `make_goblin() -> Enemy`
+    - `make_wolf() -> Enemy`
+- Add new file `data/relic_pools.json`    # 遺物池資料;key = 池名,value = 遺物名清單;比照 `rewards.json`
+  - 1 pool
+    - `"elite"` : 懷錶、小紅珠、嗜血之牙    # 目前 = 全部 3 個遺物;日後分商店池、Boss 池只要加資料
+- Update `run.py`    # 1151218更新:4-2 新增 `relics` 並在每場戰鬥接上遺物;4-3 新增 `grant_relic`(後者用 `sed` 改匯入、`cat >>` 追加方法)
+  - 5 constants    # 不變
+    - `PLAYER_MAX_HP = 80`
+    - `PLAYER_SPEED = 100`
+    - `REWARD_COUNT = 3`
+    - `DEFAULT_MAP = "act1"`
+    - `REST_HEAL_PERCENT = 30`
+  - A function
+    - `starter_deck_names() -> list[str]`
+  - A class
+    - `Run` (dataclass)    # 只存純資料(血量、卡名清單、遺物名清單、地圖進度)
+      - 10 attributes    # 1151218更新:由 9 個增為 10 個
+        - `max_hp` : int, default to `PLAYER_MAX_HP`
+        - `speed` : int, default to `PLAYER_SPEED`
+        - `deck` : list of str    # 卡名清單,`default_factory=starter_deck_names`
+        - `post_battle_heal_percent` : int, default to `0`
+        - `map_name` : str, default to `DEFAULT_MAP`
+        - `relics` : list of str    # 1151218更新:新增;遺物名清單,`default_factory=list`;只存名字不存物件,比照卡牌,存檔可直接序列化
+        - `hp` : int    # `field(init=False)`,初始 = `max_hp`
+        - `battles_won` : int    # `field(default=0, init=False)`
+        - `node_index` : int    # 目前在第幾層(從 0 起算),`field(default=0, init=False)`
+        - `reward_offer` : list of str    # 等待玩家處理的獎勵選項,`field(default_factory=list, init=False)`
+      - 2 properties and 12 methods    # 1151218更新:新增 `grant_relic`
+        - `__post_init__() -> None`
+          - 原有檢查不變
+          - raise `ValueError` if a relic name is not in `RELIC_DATA`    # 1151218更新:新增
+          - raise `ValueError` if `relics` has duplicates    # 1151218更新:新增;比照 STS,同一個遺物只會拿到一次
+          - `deck = list(deck)`, `relics = list(relics)`    # 複製,不與外部共用同一份清單
+          - `hp = max_hp`
+        - `is_over -> bool`    # `@property`
+        - `is_cleared -> bool`    # `@property`
+        - `current_choices() -> list[dict]`
+        - `advance_node() -> None`
+        - `rest() -> int`
+        - `make_player() -> Entity`
+        - `make_deck(rng) -> Deck`
+        - `start_battle(enemies, rng) -> Battle`    # 1151218更新:建立 `Battle` 後接上遺物
+          - raise `RuntimeError` if the run is over
+          - `battle = Battle(make_player(), enemies, deck=make_deck(rng))`
+          - `attach_relics(battle, [RELIC_DATA[name] for name in relics])`    # 1151218更新:新增;每場重新訂閱,遺物的觸發狀態只存在這場 battle 的匯流排,不殘留到下一場
+          - return `battle`
+        - `finish_battle(battle) -> BattleResult`
+        - `offer_rewards(rng, pool="common") -> list[str]`
+        - `take_reward(name) -> None`
+        - `skip_reward() -> None`
+        - `grant_relic(rng, pool="elite") -> str | None`    # 1151218更新:新增;從池中隨機給 1 個還沒擁有的遺物
+          - raise `RuntimeError` if the run is over
+          - raise `ValueError` if `pool` is not in `RELIC_POOL_DATA`    # 失敗時 `relics` 不變
+          - `candidates` = relics in the pool that the run does not own yet
+          - return `None` if there is no candidate    # 池內都已擁有是正常情況,不是錯誤;CLI 顯示「沒有可拿的遺物」
+          - `name = rng.choice(candidates)`, append it to `relics` and return `name`    # 直接加入,沒有「待處理」狀態;遺物變多後再升級成 3 選 1
+- Update `ui/cli.py`    # 1151218更新:顯示遺物觸發與持有遺物;精英勝利後給遺物;`play_run` 新增 `relics` 參數
+  - 4 constants
+    - `EFFECT_LABELS` : dict
+    - `PERCENT_EFFECTS` : set
+    - `STATUS_LABELS` : dict
+    - `NODE_LABELS` : dict    # 1151218更新:新增 `boss`:`battle` 戰鬥、`elite` 精英、`rest` 休息、`boss` Boss
+  - 22 functions    # 1151218更新:由 20 個增為 22 個
+    - `format_unit(unit) -> str`
+    - `format_status(battle) -> str`
+    - `format_trigger(name) -> str`    # 1151218更新:新增
+      - return `遺物觸發:{name}`
+    - `format_relics(run) -> str`    # 1151218更新:新增
+      - return `遺物:` + names joined with `、`, or `遺物:無` if the run has no relics
+    - `format_order(battle) -> str`
+    - `_format_effects(card) -> str`
+    - `format_card(card) -> str`
+    - `format_move(card) -> str`
+    - `format_intents(battle) -> list[str]`
+    - `format_enemy_action(actor, move, hp_lost) -> str`
+    - `format_poison(unit, lost) -> str`
+    - `_choose_target(battle, card, input_fn, print_fn) -> Entity | None`
+    - `_has_playable_card(battle) -> bool`
+    - `_confirm_end_turn(input_fn) -> bool`
+    - `make_human_policy(input_fn=input, print_fn=print) -> function`
+    - `_run_battle(battle, policy, print_fn) -> BattleResult`    # 1151218更新:`step` 之後印出遺物觸發
+      - print `format_trigger` for every name in `battle.trigger_log` after each `step`    # 1151218更新:新增;`core` 只記錄,由這裡印;整個 `step` 結束後才印,所以玩家回合的訊息出現在出牌之後、「你的回合結束」之前(已知限制)
+      - 其餘不變
+    - `_choose_reward(run, rng, input_fn, print_fn) -> str | None`
+    - `format_node(node) -> str`
+    - `format_map(run) -> str`
+    - `_choose_node(run, input_fn, print_fn) -> dict`
+    - `play(seed=None, input_fn=input, print_fn=print) -> BattleResult`
+    - `play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print, policy=None, relics=None) -> Run`    # 1151218更新:新增 `relics` 參數
+      - `relics` = names of the starting relics, `Run(map_name=map_name, relics=relics or [])`    # 起始遺物,試玩與測試用
+      - print `format_relics` at the start if the run has relics    # 沒有遺物就不印
+      - after a win at an `elite` node, call `run.grant_relic(rng)` and print `獲得遺物:名稱` or `沒有可拿的遺物`    # 1151218更新:新增;插在「剩餘血量」之後、`advance_node` 與 `_choose_reward` 之前(先遺物、後卡牌)
+      - `boss` 節點和 `battle` / `elite` 一樣打戰鬥;最後一層不給獎勵,所以 Boss 不掉遺物
+- Update `test_encounters.py`, `test_loader.py`, `test_run_map.py` and `test_cli_map.py`    # 1151218更新:用 `sed` 配合 Boss 與 6 層地圖
+  - `test_encounters.py` : 遭遇名稱集合加入 `"boss_wolf_king"`
+  - `test_loader.py` : 敵人 id 集合加入 `"wolf_king"`
+  - `test_run_map.py` : `range(4)` 改為 `range(6)`
+  - `test_cli_map.py` : 地圖字串結尾改為 `休息/精英 → 戰鬥 → 休息 → Boss`
+- Add `test_maps_boss.py`, `test_wolf_king.py`, `test_events.py`, `test_relics.py`, `test_relic_attach.py`, `test_battle_events.py`, `test_run_relics.py`, `test_cli_relics.py`, `test_relic_pools.py`, `test_grant_relic.py` and `test_cli_relic_reward.py`
+  - `test_maps_boss.py` 之後用 `sed` 補上 `from core.content import MAP_DATA`,並用 `%%writefile -a` 追加 `test_act1_ends_with_rest_then_boss`
+ 
+---
+ 
+## 1151221
+ 
+- Update `run.py`    # 1151221更新:存檔 / 讀檔(4-4a):`to_dict` 與 `from_dict`;用 `sed` 加常數,用 `cat >>` 追加方法
+  - 6 constants    # 1151221更新:由 5 個增為 6 個
+    - `PLAYER_MAX_HP = 80`
+    - `PLAYER_SPEED = 100`
+    - `REWARD_COUNT = 3`
+    - `DEFAULT_MAP = "act1"`
+    - `REST_HEAL_PERCENT = 30`
+    - `SAVE_VERSION = 1`    # 1151221更新:新增;存檔格式版本,日後改格式時遞增,讀檔時據此判斷能否支援
+  - A function
+    - `starter_deck_names() -> list[str]`
+  - A class
+    - `Run` (dataclass)    # 只存純資料,所以 `to_dict` 只是把欄位逐一轉出來
+      - 10 attributes    # 不變:`max_hp`、`speed`、`deck`、`post_battle_heal_percent`、`map_name`、`relics`、`hp`、`battles_won`、`node_index`、`reward_offer`
+      - 1 class constant    # 1151221更新:新增
+        - `_SAVE_KEYS` : frozenset of str    # 存檔允許的欄位(11 個,含 `version`);沒有型別註解,所以 dataclass 不會把它當欄位;與 `to_dict` 一致,來回轉換測試會抓出兩邊不同步
+      - 2 properties and 15 methods    # 1151221更新:新增 `to_dict`、`from_dict`、`_is_int`
+        - 原有 12 個 methods 與 2 個 properties 不變
+        - `to_dict() -> dict`    # 1151221更新:新增
+          - return a plain dict of `version` (= `SAVE_VERSION`) and the 10 fields    # 可直接 `json.dumps`;`hp`、`battles_won`、`node_index`、`reward_offer` 也要存,才能原樣還原
+          - copy `deck`, `relics` and `reward_offer` with `list(...)`    # 呼叫端修改回傳值不會影響這個 `Run`
+        - `_is_int(x) -> bool`    # 1151221更新:新增;`@staticmethod`,底線表示內部使用
+          - return `True` if `x` is an `int` but not a `bool`    # `True` 不算整數
+        - `from_dict(data) -> Run`    # 1151221更新:新增;`@classmethod`;壞資料一律丟 `ValueError` 並指出哪個欄位
+          - raise `ValueError` if `data` is not a `dict`
+          - raise `ValueError` if `version` is not an integer equal to `SAVE_VERSION`
+          - raise `ValueError` if there are fields not in `_SAVE_KEYS`    # 未知欄位也報錯
+          - raise `ValueError` if a field in `_SAVE_KEYS` is missing
+          - raise `ValueError` if `max_hp`, `speed`, `post_battle_heal_percent`, `hp`, `battles_won` or `node_index` is not an integer    # 型別檢查要先於內容檢查,否則 `[["打擊"]]` 這種資料會變成 `TypeError`
+          - raise `ValueError` if `map_name` is not a `str`
+          - raise `ValueError` if `deck`, `relics` or `reward_offer` is not a list of `str`
+          - `run = cls(max_hp, speed, deck, post_battle_heal_percent, map_name, relics)`    # 卡名、遺物名、地圖名等規則由 `__post_init__` 負責,不重複寫
+          - raise `ValueError` unless `1 <= hp <= run.max_hp`    # `hp = 0` 的已死亡 run 不能讀回來
+          - raise `ValueError` if `battles_won < 0`
+          - raise `ValueError` unless `0 <= node_index <= len(MAP_DATA[run.map_name])`    # 等於層數 = 已通關
+          - raise `ValueError` if a card name in `reward_offer` is not in `CARD_DATA`, if it has duplicates, or if it has more than `REWARD_COUNT` cards
+          - assign `hp`, `battles_won`, `node_index` and `reward_offer = list(offer)`    # 這些是 `init=False` 的欄位,全部驗證完才賦值;複製,不與傳入的 dict 共用
+          - return `run`
+- Add new file `savegame.py`    # 存檔檔案讀寫(純邏輯);路徑一律由呼叫端傳入,`core/` 不決定存在哪裡(Colab、桌面版的使用者資料夾由 UI 層決定)
+  - 3 functions
+    - `save_run(run, path) -> None`    # 把 `Run` 存成 JSON 檔
+      - raise `RuntimeError` if the run is over    # 已結束的 run 不能存,`from_dict` 也不會讀回 `hp = 0` 的檔案;在建立資料夾與暫存檔之前就檢查
+      - `path = Path(path)` and create missing parent folders
+      - write `run.to_dict()` to a temp file `path.name + ".tmp"` in the same folder    # `ensure_ascii=False, indent=2`,中文卡名可直接閱讀;必須同資料夾,`os.replace` 才是同一個檔案系統內的操作
+      - `os.replace(tmp, path)`    # 原子覆蓋:寫到一半失敗或斷線時,舊存檔不會被破壞
+      - on any exception, delete the temp file and re-raise    # `except BaseException`;`unlink(missing_ok=True)`
+    - `load_run(path) -> Run`    # 從 JSON 檔讀出 `Run`
+      - raise `FileNotFoundError` if the file does not exist    # 與「存檔壞了」分開,UI 可以據此判斷「沒有存檔」
+      - raise `ValueError` with the file name if the JSON is invalid or the file is not UTF-8
+      - raise `ValueError` with the file name if `Run.from_dict` rejects the content
+    - `delete_save(path) -> None`    # 1151221更新:稍後以 `cat >>` 追加(4-4b)
+      - `Path(path).unlink(missing_ok=True)`    # 檔案不存在不算錯誤(目的是「確保沒有存檔」);run 結束(死亡或通關)時由呼叫端使用,避免留下過期的存檔
+- Update `ui/cli.py`    # 1151221更新:存檔接上 CLI(4-4b):`play_run` 新增 `save_path` 與 `run` 參數;全部用 `sed` 修改,小幫手用 `cat >>` 追加
+  - 4 constants    # 不變
+    - `EFFECT_LABELS` : dict
+    - `PERCENT_EFFECTS` : set
+    - `STATUS_LABELS` : dict
+    - `NODE_LABELS` : dict
+  - 26 functions    # 1151221更新:由 22 個增為 26 個
+    - `format_unit(unit) -> str`
+    - `format_status(battle) -> str`
+    - `format_trigger(name) -> str`
+    - `format_relics(run) -> str`
+    - `format_order(battle) -> str`
+    - `_format_effects(card) -> str`
+    - `format_card(card) -> str`
+    - `format_move(card) -> str`
+    - `format_intents(battle) -> list[str]`
+    - `format_enemy_action(actor, move, hp_lost) -> str`
+    - `format_poison(unit, lost) -> str`
+    - `_choose_target(battle, card, input_fn, print_fn) -> Entity | None`
+    - `_has_playable_card(battle) -> bool`
+    - `_confirm_end_turn(input_fn) -> bool`
+    - `make_human_policy(input_fn=input, print_fn=print) -> function`
+    - `_run_battle(battle, policy, print_fn) -> BattleResult`
+    - `_choose_reward(run, rng, input_fn, print_fn) -> str | None`
+    - `format_node(node) -> str`
+    - `format_map(run) -> str`
+    - `_choose_node(run, input_fn, print_fn) -> dict`
+    - `play(seed=None, input_fn=input, print_fn=print) -> BattleResult`
+    - `play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print, policy=None, relics=None, save_path=None, run=None) -> Run`    # 1151221更新:新增 `save_path`、`run` 參數
+      - call `_start_run(map_name, relics, run)`; print `format_resume(run)` first if `run` was given    # 接續時印一行;之後才印 `format_relics`
+      - call `_autosave(run, save_path, print_fn)` at the top of every loop iteration    # 節點之間、選路線之前;此時 `advance_node` 已執行、獎勵已處理完,`reward_offer` 一定是空的;通關後不再存
+      - on a lost battle, call `_clear_save(save_path, print_fn)` before printing `Run 結束`    # permadeath:不留過期存檔
+      - on clearing the map, call `_clear_save(save_path, print_fn)` before printing `通關`
+      - 接續時亂數用新的 `seed`,洗牌與獎勵的結果可能和原本不同    # 已知限制:`rng` 不存進存檔
+    - `_autosave(run, save_path, print_fn) -> None`    # 1151221更新:新增;底線表示內部使用
+      - return if `save_path` is `None`    # 沒給就不存,輸出與以前完全相同
+      - call `save_run(run, save_path)`
+      - print a warning if it raises `OSError`    # 存檔失敗(磁碟滿、權限不足等)只警告不中斷遊戲;只攔 `OSError`,程式錯誤仍然往上丟
+    - `_clear_save(save_path, print_fn) -> None`    # 1151221更新:新增;底線表示內部使用
+      - return if `save_path` is `None`
+      - call `delete_save(save_path)`
+      - print a warning if it raises `OSError`    # 刪不掉也只警告
+    - `_start_run(map_name, relics, run) -> Run`    # 1151221更新:新增;底線表示內部使用;新 run 或接續既有的 run
+      - return `Run(map_name=map_name, relics=relics or [])` if `run` is `None`
+      - raise `ValueError` if `relics` is given together with `run`    # 起始遺物只對新 run 有意義
+      - raise `ValueError` if the run is over
+      - raise `ValueError` if the run has a pending `reward_offer`    # 目前不支援從獎勵畫面接續;不合法的組合在開打前就報錯,不會印出任何東西也不會存檔
+      - otherwise return `run`    # 接續時 `map_name` 參數被忽略,用 `run.map_name`
+    - `format_resume(run) -> str`    # 1151221更新:新增
+      - return `繼續存檔:第 N/總層數 層,血量 hp/max_hp`
+      - `N = min(node_index + 1, total)`    # 已通關的 run 不顯示「第 N+1 層」
+  - 修正:`_clear_save` 的 `sed` 插入點    # `/^    print_fn("")$/i` 不只匹配 `play_run` 結尾,連其他函式內相同縮排的 `print_fn("")` 也被插入;用 `sed -i '199{/_clear_save/d};210{/_clear_save/d}'` 刪掉多餘的兩行,最後只剩 `play_run` 內失敗與通關各一處
+- Update `.gitignore`    # 1151221更新:用 `cat >>` 追加
+  - add `saves/`    # 遊戲存檔不進版控;用 `git check-ignore -v saves/run.json` 確認有排除
+- Add `test_run_save.py`, `test_run_load.py`, `test_savegame.py`, `test_savegame_delete.py`, `test_cli_save.py` and `test_cli_resume.py`
+  - `test_cli_resume.py` 之後用 `sed` 修正:`play_run` 會直接修改傳入的 `saved`,所以接續之前先記下 `hp_before`,斷言改用記下來的值
