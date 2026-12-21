@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 .venv/
+
+# 遊戲存檔
+saves/
