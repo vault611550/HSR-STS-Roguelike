@@ -42,3 +42,9 @@ def load_run(path) -> Run:
         return Run.from_dict(data)
     except ValueError as e:
         raise ValueError(f"存檔 {path.name} 內容有誤:{e}") from e
+
+
+def delete_save(path) -> None:
+    """刪除存檔。檔案不存在不算錯誤(目的是「確保沒有存檔」)。
+    run 結束(死亡或通關)時由呼叫端使用,避免留下過期的存檔。"""
+    Path(path).unlink(missing_ok=True)
