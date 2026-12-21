@@ -274,16 +274,22 @@ def play(seed=None, input_fn=input, print_fn=print) -> BattleResult:
 
 
 def play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print,
-             policy=None, relics=None, save_path=None) -> Run:
+             policy=None, relics=None, save_path=None, run=None) -> Run:
     """沿著地圖走一趟 run:戰鬥 / 精英 / 休息,血量與牌組跨層保留。
     每場勝利(最後一層除外)後選一張獎勵牌,打輸即結束;回傳 Run 供檢視結果。
     同一個 rng 貫穿整趟 run,同 seed 且同樣的選擇可完整重現。
     policy 只負責戰鬥出牌(預設人類操作);選路線與獎勵仍透過 input_fn。
     relics 是起始遺物名清單(試玩與測試用;精英勝利後也會獲得遺物)。
     save_path 有給時,每個節點之間(選路線之前)自動存檔;沒給就不存。
-    run 結束(死亡或通關)時刪除存檔;存檔失敗只警告,不中斷遊戲。"""
+    run 結束(死亡或通關)時刪除存檔;存檔失敗只警告,不中斷遊戲。
+    run 有給時從這個 Run 接續(例如 load_run 讀回來的):地圖用 run.map_name,忽略 map_name;
+    不能與 relics 同時給;run 已結束或有待處理的獎勵時丟 ValueError。
+    接續時亂數用新的 seed,洗牌與獎勵的結果可能和原本不同。"""
     rng = random.Random(seed)
-    run = Run(map_name=map_name, relics=relics or [])
+    resumed = run is not None
+    run = _start_run(map_name, relics, run)
+    if resumed:
+        print_fn(format_resume(run))
     if policy is None:
         policy = make_human_policy(input_fn, print_fn)
     total = len(MAP_DATA[run.map_name])
@@ -346,3 +352,23 @@ def _clear_save(save_path, print_fn) -> None:
         delete_save(save_path)
     except OSError as e:
         print_fn(f"警告:無法刪除存檔({e})")
+
+
+def _start_run(map_name, relics, run) -> Run:
+    """新 run 或接續既有的 run。不合法的組合在開打前就丟 ValueError。"""
+    if run is None:
+        return Run(map_name=map_name, relics=relics or [])
+    if relics is not None:
+        raise ValueError("接續既有的 run 時不能指定 relics(起始遺物只對新 run 有意義)")
+    if run.is_over:
+        raise ValueError("這趟 run 已經結束,不能接續")
+    if run.reward_offer:
+        raise ValueError("存檔有待處理的獎勵,目前不支援從獎勵畫面接續")
+    return run
+
+
+def format_resume(run) -> str:
+    """接續存檔時印的一行訊息。"""
+    total = len(MAP_DATA[run.map_name])
+    floor = min(run.node_index + 1, total)   # 已通關的 run 不顯示「第 N+1 層」
+    return f"繼續存檔:第 {floor}/{total} 層,血量 {run.hp}/{run.max_hp}"
