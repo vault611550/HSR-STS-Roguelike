@@ -201,3 +201,74 @@ class Run:
             "node_index": self.node_index,
             "reward_offer": list(self.reward_offer),
         }
+
+    # 存檔允許的欄位(與 to_dict 一致,來回轉換測試會抓出兩邊不同步)
+    _SAVE_KEYS = frozenset({
+        "version", "max_hp", "speed", "deck", "post_battle_heal_percent",
+        "map_name", "relics", "hp", "battles_won", "node_index", "reward_offer",
+    })
+
+    @staticmethod
+    def _is_int(x) -> bool:
+        """整數但不含 bool(True 不算整數)。"""
+        return isinstance(x, int) and not isinstance(x, bool)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Run":
+        """由 to_dict 的結果還原 Run。壞資料一律丟 ValueError 並指出哪個欄位。
+        卡名、遺物名、地圖名等規則由 __post_init__ 負責;這裡補 init=False 的欄位。"""
+        if not isinstance(data, dict):
+            raise ValueError("存檔資料必須是 dict")
+        version = data.get("version")
+        if not cls._is_int(version) or version != SAVE_VERSION:
+            raise ValueError(f"不支援的存檔版本:{version!r}(目前支援 {SAVE_VERSION})")
+        unknown = set(data) - cls._SAVE_KEYS
+        if unknown:
+            raise ValueError(f"存檔有未知欄位:{sorted(unknown)}")
+        missing = cls._SAVE_KEYS - set(data)
+        if missing:
+            raise ValueError(f"存檔缺少欄位:{sorted(missing)}")
+
+        # 型別檢查要先於內容檢查,否則 [["打擊"]] 這種資料會變成 TypeError
+        for key in ("max_hp", "speed", "post_battle_heal_percent",
+                    "hp", "battles_won", "node_index"):
+            if not cls._is_int(data[key]):
+                raise ValueError(f"存檔欄位 {key} 必須是整數:{data[key]!r}")
+        if not isinstance(data["map_name"], str):
+            raise ValueError(f"存檔欄位 map_name 必須是字串:{data['map_name']!r}")
+        for key in ("deck", "relics", "reward_offer"):
+            value = data[key]
+            if not isinstance(value, list) or not all(isinstance(n, str) for n in value):
+                raise ValueError(f"存檔欄位 {key} 必須是字串清單:{value!r}")
+
+        run = cls(
+            max_hp=data["max_hp"],
+            speed=data["speed"],
+            deck=data["deck"],
+            post_battle_heal_percent=data["post_battle_heal_percent"],
+            map_name=data["map_name"],
+            relics=data["relics"],
+        )
+
+        # 以下是 init=False 的欄位:全部驗證完才賦值
+        if not 1 <= data["hp"] <= run.max_hp:
+            raise ValueError(f"存檔欄位 hp 必須在 1 到 max_hp({run.max_hp})之間:{data['hp']}")
+        if data["battles_won"] < 0:
+            raise ValueError(f"存檔欄位 battles_won 不能是負數:{data['battles_won']}")
+        layers = len(MAP_DATA[run.map_name])
+        if not 0 <= data["node_index"] <= layers:   # 等於層數 = 已通關
+            raise ValueError(f"存檔欄位 node_index 必須在 0 到 {layers} 之間:{data['node_index']}")
+        offer = data["reward_offer"]
+        for name in offer:
+            if name not in CARD_DATA:
+                raise ValueError(f"存檔欄位 reward_offer 有未知的卡牌:{name!r}")
+        if len(set(offer)) != len(offer):
+            raise ValueError("存檔欄位 reward_offer 不能有重複的卡牌")
+        if len(offer) > REWARD_COUNT:
+            raise ValueError(f"存檔欄位 reward_offer 最多 {REWARD_COUNT} 張:{len(offer)}")
+
+        run.hp = data["hp"]
+        run.battles_won = data["battles_won"]
+        run.node_index = data["node_index"]
+        run.reward_offer = list(offer)   # 複製,不與傳入的 dict 共用
+        return run
