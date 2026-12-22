@@ -272,3 +272,25 @@ class Run:
         run.node_index = data["node_index"]
         run.reward_offer = list(offer)   # 複製,不與傳入的 dict 共用
         return run
+
+    # ---- 戰後結算(CLI 與模擬器共用)----
+
+    def settle_battle(self, battle: Battle, node_type: str,
+                      rng: random.Random) -> tuple[BattleResult, str | None]:
+        """戰鬥節點打完後的結算:帶回血量 -> 精英給遺物 -> 前進到下一層。
+        回傳 (戰鬥結果, 獲得的遺物名或 None);打輸時不給遺物、不前進。
+        獎勵選牌需要玩家或策略做決定,由呼叫端在結算後處理。
+        所有檢查都在改狀態之前完成。"""
+        if self.is_over:
+            raise RuntimeError("這趟 run 已經結束")
+        if self.reward_offer:
+            raise RuntimeError("獎勵尚未處理")
+        if node_type == "rest" or not any(
+                node["type"] == node_type for node in self.current_choices()):
+            raise ValueError(f"目前這層沒有這種戰鬥節點:{node_type!r}")
+        result = self.finish_battle(battle)
+        if result is BattleResult.LOST:
+            return result, None
+        relic = self.grant_relic(rng) if node_type == "elite" else None
+        self.advance_node()
+        return result, relic

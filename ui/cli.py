@@ -310,8 +310,8 @@ def play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print,
             continue
 
         battle = run.start_battle(make_encounter(node["encounter"]), rng)
-        result = _run_battle(battle, policy, print_fn)
-        run.finish_battle(battle)
+        _run_battle(battle, policy, print_fn)
+        result, relic = run.settle_battle(battle, node["type"], rng)
         if result is BattleResult.LOST:
             _clear_save(save_path, print_fn)   # 打輸:run 結束
             print_fn("")
@@ -319,9 +319,7 @@ def play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print,
             return run
         print_fn(f"剩餘血量 {run.hp}/{run.max_hp}")
         if node["type"] == "elite":   # 精英勝利給遺物(先遺物、後卡牌)
-            relic = run.grant_relic(rng)
             print_fn(f"獲得遺物:{relic}" if relic else "沒有可拿的遺物")
-        run.advance_node()
         if not run.is_cleared:   # 最後一層已通關,不給獎勵
             _choose_reward(run, rng, input_fn, print_fn)
 
