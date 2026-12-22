@@ -1,0 +1,77 @@
+"""批次模擬與統計(純邏輯)。MVP 5 的平衡分析用。"""
+import statistics
+from collections import Counter
+from dataclasses import dataclass
+
+from core.policies import greedy_policy
+from core.run import DEFAULT_MAP
+from core.simulation import prefer_rest, simulate_run, take_random
+
+
+@dataclass
+class RunRecord:
+    """一場模擬的紀錄。layer_hp[i] / path[i] = 第 i 層(從 0 起算)進入時的血量 / 選的節點類型。"""
+    seed: int
+    cleared: bool
+    final_hp: int
+    layer_hp: list[int]
+    path: list[str]
+
+
+def record_run(seed, map_name=DEFAULT_MAP, policy=greedy_policy,
+               route_policy=prefer_rest, reward_policy=take_random,
+               relics=None) -> RunRecord:
+    """跑一場並記錄。路線策略每層會被呼叫一次,包一層就能記下血量與選擇。"""
+    layer_hp, path = [], []
+
+    def recording_route(run, choices):
+        node = route_policy(run, choices)
+        layer_hp.append(run.hp)
+        path.append(node["type"])
+        return node
+
+    run = simulate_run(seed=seed, map_name=map_name, policy=policy,
+                       route_policy=recording_route,
+                       reward_policy=reward_policy, relics=relics)
+    return RunRecord(seed, run.is_cleared, run.hp, layer_hp, path)
+
+
+def simulate_batch(count, **options) -> list[RunRecord]:
+    """用 seed 0 ~ count-1 跑多場;options 原樣傳給 record_run。"""
+    if count <= 0:
+        raise ValueError("場數必須大於 0")
+    records = []
+    for seed in range(count):
+        try:
+            records.append(record_run(seed, **options))
+        except RuntimeError as e:
+            # 例如撞到行動上限:附上 seed 才能重現,不默默略過
+            raise RuntimeError(f"seed={seed} 模擬失敗:{e}") from e
+    return records
+
+
+def summarize(records) -> dict:
+    """彙總多場紀錄。剩血只算通關場次;沒有人通關時為 None。
+    hp_p10:剩血由低到高排序後,位於 10% 位置的值(最差 10% 的分界)。"""
+    if not records:
+        raise ValueError("沒有任何紀錄")
+    hps = sorted(r.final_hp for r in records if r.cleared)
+    # 死亡位置:(層索引, 節點類型) -> 場數
+    deaths = Counter((len(r.path) - 1, r.path[-1])
+                     for r in records if not r.cleared)
+    # 每層的平均進入血量,只含活著走到該層的場次
+    layer_hp = []
+    for i in range(max(len(r.layer_hp) for r in records)):
+        values = [r.layer_hp[i] for r in records if i < len(r.layer_hp)]
+        layer_hp.append((statistics.mean(values), len(values)))
+    return {
+        "runs": len(records),
+        "cleared": len(hps),
+        "clear_rate": len(hps) / len(records),
+        "hp_mean": statistics.mean(hps) if hps else None,
+        "hp_median": statistics.median(hps) if hps else None,
+        "hp_p10": hps[len(hps) // 10] if hps else None,
+        "hp_min": hps[0] if hps else None,
+        "deaths": dict(sorted(deaths.items())),
+        "layer_hp": layer_hp,
+    }
