@@ -1,11 +1,11 @@
 # PROGRESS.md
  
 > 最後更新:2026-12-22
-> 目前階段:MVP 5 進行中;5-1 整趟模擬已完成(分支 `feature/simulation-run`,531 passed,等待發 PR);下一步:5-2 批次統計
+> 目前階段:MVP 5 進行中;5-2 批次統計已完成(分支 `feature/batch-stats`,541 passed,等待發 PR);下一步:5-3 升級戰鬥策略
 
 ## 一、專案摘要
  
-HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物、遺物池資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發。打贏精英會從 elite 遺物池隨機獲得 1 個未擁有的遺物(先遺物、後卡牌獎勵);`play_run(relics=[...])` 仍可指定起始遺物試玩。**可存檔 / 讀檔:`play_run(save_path=...)` 在每個節點之間(選路線之前)自動存成 JSON,`play_run(run=load_run(path), save_path=path)` 從存檔接續;run 結束(死亡或通關)時刪除存檔(permadeath)。** **可用 `core/simulation.py` 的 `simulate_run()` 不經 UI 自動跑完一趟 run(MVP 5 平衡模擬用)。**
+HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物、遺物池資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發。打贏精英會從 elite 遺物池隨機獲得 1 個未擁有的遺物(先遺物、後卡牌獎勵);`play_run(relics=[...])` 仍可指定起始遺物試玩。**可存檔 / 讀檔:`play_run(save_path=...)` 在每個節點之間(選路線之前)自動存成 JSON,`play_run(run=load_run(path), save_path=path)` 從存檔接續;run 結束(死亡或通關)時刪除存檔(permadeath)。** **可用 `core/simulation.py` 的 `simulate_run()` 不經 UI 自動跑完一趟 run(MVP 5 平衡模擬用)。** **`uv run python -m ui.stats_report [場數]` 批次模擬四種組合並印出統計。**
 
 ## 二、MVP 進度
  
@@ -33,8 +33,8 @@ MVP 5 子項目(依序):
 
 | 子項目 | 狀態 |
 |---|---|
-| 5-1 整趟模擬(`Run.settle_battle`、`simulate_run`、路線 / 獎勵策略) | ✅ 完成(`feature/simulation-run`,待 merge) |
-| 5-2 批次統計(通關率、剩餘血量、死亡位置) | ⬜ 未開始 |
+| 5-1 整趟模擬(`Run.settle_battle`、`simulate_run`、路線 / 獎勵策略) | ✅ 完成(PR #14 已 merge) |
+| 5-2 批次統計(`core/stats.py`、`ui/stats_report.py`) | ✅ 完成(`feature/batch-stats`,待 merge) |
 | 5-3 升級戰鬥策略(狀態、時間成本、滿血不出包紮) | ⬜ 未開始 |
 | 5-4 強度分析(卡牌、遺物、精英 vs 休息) | ⬜ 未開始 |
 | 5-5 數值調整(`data/*.json`) | ⬜ 未開始 |
@@ -63,6 +63,7 @@ project/
 │   ├── run.py           # Run(純資料:hp / max_hp / speed / 卡名清單 / 遺物名清單 / reward_offer / map_name / node_index;grant_relic;to_dict / from_dict;SAVE_VERSION)
 │   ├── savegame.py      # save_run / load_run / delete_save(存檔檔案讀寫;路徑由呼叫端傳入)
 │   ├── simulation.py    # simulate_run(不經 UI 跑完一趟);路線策略 prefer_rest / prefer_elite;獎勵策略 take_random / skip_all
+│   ├── stats.py         # RunRecord、record_run、simulate_batch、summarize(批次模擬與彙總)
 │   └── timeline.py      # Timeline(Fraction;add / remove / delay / advance / next_actor / peek_order)
 ├── data/
 │   ├── cards.json       # 11 張卡牌
@@ -76,8 +77,9 @@ project/
 ├── saves/               # 遊戲存檔(.gitignore 已排除,不進版控)
 ├── ui/
 │   ├── __init__.py      # 空檔
-│   └── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、_start_run、_autosave、_clear_save、format_map、format_node、format_trigger、format_relics、format_resume、human policy、各種 format_*
-├── tests/               # 64 個測試檔,531 個測試(全過,Colab 已確認)
+│   ├── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、_start_run、_autosave、_clear_save、format_map、format_node、format_trigger、format_relics、format_resume、human policy、各種 format_*
+│   └── stats_report.py  # 批次報表:COMBOS、format_summary、report、main
+├── tests/               # 66 個測試檔,541 個測試(全過,Colab 已確認)
 ├── pyproject.toml       # uv 管理,pytest 為 dev 依賴,含 pytest 設定
 ├── uv.lock              # 需 commit
 ├── .gitignore           # 含 saves/
@@ -220,6 +222,24 @@ def simulate_run(seed=None, map_name=DEFAULT_MAP, policy=greedy_policy,
 def prefer_rest(run, choices) / prefer_elite(run, choices)   # 沒有指定類型就選第一個
 def take_random(run, offer, rng) / skip_all(run, offer, rng)
  
+# core/stats.py(純邏輯)
+@dataclass
+class RunRecord:
+    seed; cleared; final_hp
+    layer_hp: list[int]; path: list[str]             # 進入各層時的血量 / 選的節點類型
+def record_run(seed, map_name, policy, route_policy, reward_policy, relics) -> RunRecord
+    # 包一層 route_policy 來記錄,simulate_run 不用改
+def simulate_batch(count, **options) -> list[RunRecord]   # seed 0~count-1;count<=0 -> ValueError;RuntimeError 會附上 seed 再丟出
+def summarize(records) -> dict                       # 空清單 -> ValueError
+    # runs / cleared / clear_rate / hp_mean / hp_median / hp_p10 / hp_min(只算通關;無人通關為 None)
+    # deaths {(層索引, 節點類型): 場數};layer_hp [(平均血量, 到達場數)]
+
+# ui/stats_report.py(執行:uv run python -m ui.stats_report [場數])
+DEFAULT_COUNT = 2000; COMBOS                          # 偏休息 / 偏精英 × 隨機拿牌 / 全部跳過
+def format_summary(name, summary) -> str
+def report(count=2000, print_fn=print) -> None
+def main(argv=None) -> None
+
 # core/battle.py
 HAND_SIZE = 5; DEFAULT_ENERGY = 3; MAX_ACTIONS = 1000; PREVIEW_MIN = 5; PREVIEW_LIMIT = 10
 class Battle:
@@ -276,6 +296,17 @@ def format_unit / format_status / format_order / format_card / format_move / for
 - 存檔:JSON,版本 `SAVE_VERSION = 1`,欄位 = `Run.to_dict()` 的 11 個鍵(version、max_hp、speed、deck、post_battle_heal_percent、map_name、relics、hp、battles_won、node_index、reward_offer);範例路徑 `saves/run.json`
 - 模擬(greedy_policy,各 200 場整趟,有獎勵就拿):休息路線 200/200 通關、平均剩約 46 血(最低 11);精英路線 196/200、平均剩約 32(最低 3)
 - 遺物模擬(greedy_policy,隨機拿獎勵,各 200 場,2026-12-18;**這是「一開始就持有遺物」的情況,不是精英掉落**;平均剩血,休息路線 / 精英路線):無遺物 44.4 / 32.5(精英路線 6 場死在 Boss);懷錶 47.1 / 38.2;**小紅珠 57.9 / 58.6**;嗜血之牙 47.4 / 47.6;三個全有 62.7 / 62.7。小紅珠明顯最強(每回合觸發,累積量比休息節點還多),目前維持現狀(選項 A),日後可改成有條件觸發(選項 C)
+- **5-2 批次統計(2026-12-22,greedy_policy,各 2000 場,精英會掉遺物,無起始遺物;目前的基準數字)**:
+
+| 組合 | 通關 | 平均剩血 | 中位數 | P10 | 最低 |
+|---|---|---|---|---|---|
+| 休息 + 隨機拿牌 | 2000/2000 | 45.4 | 45 | 35 | 10 |
+| 休息 + 全部跳過 | 2000/2000 | 48.1 | 47 | 41 | 24 |
+| 精英 + 隨機拿牌 | 1985/2000 | 42.9 | 43 | 23 | 1 |
+| 精英 + 全部跳過 | 2000/2000 | 47.7 | 48 | 32 | 11 |
+
+  - 精英 + 拿牌的死亡:第 4 層 1 場、Boss 14 場,其他組合沒有死亡
+  - 休息路線第 3 層前平均 68.3 血,休息回 24 血會超過上限 80,有回血浪費
 - **已略過**:4-3 的「精英掉落」模擬(2026-12-21 決定):手動試玩精英路線沒有明顯問題,完整平衡等所有功能完善後統一測試(MVP 5)
  
 ## 六、已定案的設計決策
@@ -379,13 +410,17 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 2026-12-22 | 流程規則採方案 2:戰後結算抽成 `Run.settle_battle` 供 CLI 與模擬器共用,兩邊迴圈各自寫;日後(例如 pygame 時)重複太多再考慮方案 3(整個流程抽到 core、用回呼顯示與輸入) | 改動小,容易出錯的規則只有一份 |
 | 2026-12-22 | 模擬器的路線 / 獎勵策略以函式傳入(與戰鬥 `policy` 風格一致),內建偏休息 / 偏精英、隨機拿 / 全部跳過;回傳 `Run`,不另設結果類別 | 換策略不用改模擬器;目前 `Run` 的欄位已夠統計用 |
 | 2026-12-22 | 獎勵策略使用獨立的 `policy_rng`,遊戲亂數仍是 `Random(seed)` | 策略抽選不多消耗遊戲亂數;同選擇時可與 `play_run` 對照測試 |
+| 2026-12-22 | 批次統計項目:通關率、通關剩血(平均 / 中位數 / P10 / 最低)、死亡位置、進入各層血量;後續視情況擴充每場戰鬥細節(回合數、傷害、出牌) | 通關率接近滿分,要靠血量分布才分得出強弱;不用改 `simulate_run` |
+| 2026-12-22 | 統計輸出先用文字,後續視情況加 CSV 或 SQLite;彙總放 `core/stats.py`,排版與 `print` 放 `ui/stats_report.py` | 目前只需要看數字;核心與介面分離 |
+| 2026-12-22 | 預設比較路線 2 種 × 獎勵 2 種,後續再加起始遺物組合;每組 2000 場(seed 0 起),新增內容需要時再加 | 能看出拿牌是否有幫助;通關率 95% 誤差最多約 ±2.2% |
+| 2026-12-22 | 模擬撞到 `RuntimeError`(例如行動上限)直接丟出並附 seed,不略過 | 可重現;默默略過會讓統計失真 |
  
 ## 七、待辦事項
  
 ### 下一步(最多 3 項)
-- [ ] 發 5-1 的 PR(`feature/simulation-run`)並 merge,同步 main、刪除分支
-- [ ] 5-2 批次統計:跑數千場,統計通關率、剩餘血量、死亡位置(先決定統計項目、輸出格式、放哪個檔案)
-- [ ] 5-3 升級戰鬥策略(以 5-2 的 `greedy_policy` 數字當基準)
+- [ ] 發 5-2 的 PR(`feature/batch-stats`)並 merge,同步 main、刪除分支
+- [ ] 5-3 升級戰鬥策略(以 5-2 的數字當基準;完成後重看拿牌 vs 跳過)
+- [ ] 5-4 強度分析(卡牌、遺物、精英 vs 休息;視需要擴充統計項目與起始遺物組合)
  
 ### 之後
 - [ ] 存檔亂數升級成選項 C(seed + 依節點推導子 seed),讀檔後該節點可重現;要改 `play_run` 的 rng 使用方式與既有測試
@@ -422,7 +457,7 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 問題 | 嚴重度 | 備註 |
 |---|---|---|
 | 敵人也有拉條時可能無限回合 | 中 | 目前只有玩家能拉條且每回合一次;run() 的 max_actions 為兜底 |
-| 精英路線可能因遺物掉落而比休息路線更賺 | 中 | 精英掉落已實作,手動試玩沒有明顯問題,但尚未模擬;留到 MVP 5 統一平衡(2026-12-21 決定) |
+| 精英與休息路線的取捨尚未平衡 | 低 | 5-2 模擬(含精英掉落):精英路線平均剩血與 P10 都低於休息路線;5-3 升級策略後再看 |
 | 數值平衡未調整 | 低 | 普通敵人偏弱;Boss 對 greedy_policy 已有壓力(見第五節),待手動試玩或 MVP 5 模擬 |
 | 小紅珠明顯強於其他遺物 | 低 | 模擬見第五節;目前維持現狀,日後改有條件觸發(選項 C)或在 MVP 5 統一調整;一趟 run 只會拿到少數遺物,實際影響較小 |
 | 回合開始類遺物可能繞過「每回合一次拉條」 | 低 | 事件匯流排已有重入保護,但遺物的 advance 效果不經過 `play_card`,不受 `_advance_used` 限制;目前回合開始遺物只有回血,新增時避開 `advance` |
@@ -435,7 +470,9 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 目前沒有「繼續」入口 | 低 | 接續要手動 `play_run(run=load_run(path), save_path=path)`;日後補開局偵測存檔(見待辦) |
 | 獎勵池目前全卡均勻抽,可抽到已有的卡 | 低 | 卡牌擴充後加稀有度與加權 |
 | 模擬器與 `play_run` 的迴圈是兩份 | 低 | 規則在 `Run`,迴圈順序靠「同 seed 結果一致」的測試把關(只涵蓋偏休息 / 偏精英 + 跳過獎勵);改一邊時要檢查另一邊 |
-| `greedy_policy` 通關率接近滿分,勝率難以分出強弱 | 中 | 5-2 要同時看剩餘血量與死亡位置;之後可能需要提高難度 |
+| `greedy_policy` 通關率接近滿分,勝率難以分出強弱 | 中 | 5-2 已確認(99.2~100%);改看剩血分布;之後可能需要提高難度 |
+| 隨機拿牌的結果比全部跳過差 | 低 | 可能是牌組稀釋加上 `greedy_policy` 不會善用新卡(推測,尚未驗證);5-3 後重測 |
+| 各層平均血量只含活到該層的場次 | 低 | 死亡多時平均會偏樂觀,報表會標到達場數 |
 | greedy_policy 不懂狀態、時間成本,也不判斷血量已滿別出包紮 | 低 | MVP 5 前升級策略 |
 | 連擊逐段捨去,在易傷 / 虛弱下總傷害偏低 | 低 | 已知取捨 |
 | 預覽中同名敵人分不出誰是誰 | 低 | 遭遇已限制不可同名 |
@@ -452,8 +489,9 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 ## 九、測試狀態
  
-- 64 個測試檔 / 531 個測試全過(執行:`uv run pytest`),Colab 已確認(2026-12-22)
+- 66 個測試檔 / 541 個測試全過(執行:`uv run pytest`),Colab 已確認(2026-12-22)
 - 5-1 新增:`settle_battle`(勝 / 敗 / 精英遺物 / 錯誤時狀態不變)、`simulate_run`(可重現、與 `play_run` 一致、策略行為、死亡層數)
+- 5-2 新增:`record_run`(與 `simulate_run` 一致)、批次可重現、死亡位置、彙總數值、錯誤附 seed、空輸入、報表格式與四組輸出
 - 已覆蓋:Timeline、Entity、effects、狀態規則、Deck、Battle、Enemy、狼、哥布林威嚇、policies、content、targeting、CLI(含 play_run、獎勵選牌、遺物觸發訊息、精英遺物掉落、存檔與接續)、loader(各種壞資料,含遺物、遺物池)、遭遇、地圖(載入驗證、進度、休息、CLI 選路、boss 節點)、狼王資料與招式循環、Run(含遺物持有、每場獨立訂閱、`grant_relic`、`to_dict` / `from_dict` 來回轉換與各種壞資料)、事件匯流排(含重入保護)、遺物接線(假 battle 與真實 Battle + 真實遺物資料端到端)、戰鬥事件發出點(含中毒致死)、savegame(讀寫、原子寫入失敗保留舊檔、壞 JSON / 空檔 / 非 UTF-8、`delete_save`)、play_run 存檔(每節點存檔、選路線前已存、結束刪檔、存檔失敗只警告、非 `OSError` 不被吞掉、存檔不改變輸出)、play_run 接續(狀態接續、不合法組合、斷線後從存檔接續端到端)
 - 手動試玩(2026-12-21):`play_run(seed=1, save_path=...)` 打到中途中斷、重啟後 `play_run(run=load_run(...), save_path=...)` 接續並通關,存檔內容與訊息正確
 - 尚未覆蓋:Colab 以外環境的存檔路徑(桌面版 / PyInstaller)
@@ -500,23 +538,24 @@ def format_unit / format_status / format_order / format_card / format_move / for
 - Git 流程:功能分支 + PR(`feature/`、`fix/`、`docs/`、`refactor/` + 簡短英文)
 - 固定 seed(除錯用):`play(seed=...)`、`play_run(seed=...)`;測試中常用 0
 - 模擬一趟:`from core.simulation import simulate_run, prefer_elite; run = simulate_run(seed=0, route_policy=prefer_elite)`
+- 批次統計:`!uv run python -m ui.stats_report`(預設每組 2000 場);指定場數:`!uv run python -m ui.stats_report 5000`
  
 ## 十一、本次對話交接
- 
-- 目前分支:`feature/simulation-run`(5-1;尚未發 PR / merge)
-- 這次完成了:確認 4-4b 已 merge(PR #13);決定 MVP 4 收尾方式;5-1 全部(`Run.settle_battle`、`play_run` 改用它、`core/simulation.py`);測試 508 -> 531
+
+- 目前分支:`feature/batch-stats`(5-2;已 push,尚未發 PR / merge)
+- 這次完成了:確認 5-1 已 merge(PR #14);5-2 全部(`core/stats.py`、`ui/stats_report.py`);測試 531 -> 541;Colab 跑出基準數字
 - 卡住或不確定的地方:無
-- 下次對話想從哪裡開始:**新對話**。先確認 5-1 的 PR 已 merge,再討論 5-2 批次統計的設計
- 
-### 新對話交接訊息(5-1 merge 後,開新對話時整段貼給 Claude)
- 
+- 下次對話想從哪裡開始:**新對話**。先確認 5-2 的 PR 已 merge,再討論 5-3 戰鬥策略的設計
+
+### 新對話交接訊息(5-2 merge 後,開新對話時整段貼給 Claude)
+
 ```
 我們在做 HSR 行動條 × STS 牌組構築的文字版 Roguelike(純 Python、Colab + uv、功能分支 + PR 流程)。
 請先讀取 Project 中的 PROGRESS.md(內含完整設計決策、介面、流程備忘),再用一兩句話確認目前階段與下一步。
- 
-目前進度:MVP 1~4 完成(藥水 / 主動遺物延後到 pygame UI 開工前);MVP 5 的 5-1 整趟模擬已完成,531 個測試全過。
-下一步:5-2 批次統計(通關率、剩餘血量、死亡位置)。請先列出設計選項、取捨與建議,等我決定後再開分支寫程式。
- 
+
+目前進度:MVP 1~4 完成(藥水 / 主動遺物延後到 pygame UI 開工前);MVP 5 的 5-1 整趟模擬、5-2 批次統計已完成,541 個測試全過。
+下一步:5-3 升級戰鬥策略(以第五節的 5-2 數字當基準)。請先列出設計選項、取捨與建議,等我決定後再開分支寫程式。
+
 請遵守:
 - 回答用繁體中文,程式碼註解繁體中文、變數函式名英文;commit message 用英文
 - 程式碼區塊一律標註語言(python / json / bash)
