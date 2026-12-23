@@ -1776,3 +1776,162 @@
   - add `saves/`    # 遊戲存檔不進版控;用 `git check-ignore -v saves/run.json` 確認有排除
 - Add `test_run_save.py`, `test_run_load.py`, `test_savegame.py`, `test_savegame_delete.py`, `test_cli_save.py` and `test_cli_resume.py`
   - `test_cli_resume.py` 之後用 `sed` 修正:`play_run` 會直接修改傳入的 `saved`,所以接續之前先記下 `hp_before`,斷言改用記下來的值
+
+---
+ 
+## 1151222
+ 
+- Update `run.py`    # 1151222更新:新增戰後結算 `settle_battle`,供 CLI 與模擬器共用(用 `cat >>` 追加)
+  - 6 constants    # 不變
+    - `PLAYER_MAX_HP = 80`
+    - `PLAYER_SPEED = 100`
+    - `REWARD_COUNT = 3`
+    - `DEFAULT_MAP = "act1"`
+    - `REST_HEAL_PERCENT = 30`
+    - `SAVE_VERSION = 1`
+  - A function
+    - `starter_deck_names() -> list[str]`
+  - A class
+    - `Run` (dataclass)
+      - 10 attributes    # 不變
+      - 1 class constant    # 不變:`_SAVE_KEYS`
+      - 2 properties and 16 methods    # 1151222更新:methods 由 15 個增為 16 個;其餘不變
+        - `settle_battle(battle, node_type, rng) -> tuple[BattleResult, str | None]`    # 1151222更新:新增;戰鬥節點打完後的結算,回傳 `(戰鬥結果, 獲得的遺物名或 None)`
+          - raise `RuntimeError` if the run is over
+          - raise `RuntimeError` if a reward is pending
+          - raise `ValueError` if `node_type` is `"rest"` or the current layer has no node of this type    # 所有檢查都在改狀態之前完成
+          - `result = finish_battle(battle)`    # 戰鬥未結束時由它丟 `RuntimeError`
+          - return `(result, None)` if lost    # 打輸不給遺物、不前進
+          - `relic = grant_relic(rng)` if `node_type == "elite"`, otherwise `None`
+          - call `advance_node()` and return `(result, relic)`    # 獎勵選牌需要玩家或策略決定,由呼叫端在結算後處理
+- Update `ui/cli.py`    # 1151222更新:`play_run` 改用 `Run.settle_battle` 做戰後結算(用 `sed` 修改)
+  - 4 constants and 26 functions    # 數量不變,只改 `play_run`
+    - `play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print, policy=None, relics=None, save_path=None, run=None) -> Run`
+      - call `_run_battle(battle, policy, print_fn)`    # 1151222更新:不再使用回傳值
+      - `result, relic = run.settle_battle(battle, node["type"], rng)`    # 1151222更新:取代原本分開呼叫的 `finish_battle`、`grant_relic`、`advance_node`
+      - 訊息順序不變:打輸時清除存檔並結束;否則印剩餘血量,精英節點印遺物,最後選獎勵牌
+- Add new file `simulation.py`    # 不經 UI 自動跑完一趟 run(純邏輯),MVP 5 平衡模擬用;戰鬥出牌、選路線、選獎勵三種決定都以函式傳入
+  - 6 functions
+    - `_prefer(choices, node_type) -> dict`    # 底線表示內部使用
+      - return the first node of `node_type`, or the first choice if there is none
+    - `prefer_rest(run, choices) -> dict`    # 路線策略:偏休息
+    - `prefer_elite(run, choices) -> dict`    # 路線策略:偏精英
+    - `take_random(run, offer, rng) -> str`    # 獎勵策略:隨機拿一張
+      - return `rng.choice(offer)`
+    - `skip_all(run, offer, rng) -> None`    # 獎勵策略:全部跳過
+    - `simulate_run(seed=None, map_name=DEFAULT_MAP, policy=greedy_policy, route_policy=prefer_rest, reward_policy=take_random, relics=None) -> Run`    # 回傳結束後的 `Run`(通關或死亡)
+      - `rng = random.Random(seed)`    # 只給遊戲本身(洗牌、獎勵、遺物)
+      - `policy_rng = random.Random(None if seed is None else f"policy-{seed}")`    # 獎勵策略專用,不打亂遊戲的亂數順序
+      - loop until `run.is_cleared`: `node = route_policy(run, run.current_choices())`
+      - raise `ValueError` if `node` is not in the choices
+      - `rest` node : call `run.rest()`
+      - otherwise start the battle, `battle.run(policy)`, then `run.settle_battle(battle, node["type"], rng)`
+      - stop if lost    # 死亡時 `node_index` 停在倒下的那一層(從 0 起算)
+      - unless the map is cleared, `offer_rewards`, ask `reward_policy` with `policy_rng`, then `take_reward` or `skip_reward`    # 最後一層不給獎勵
+- Add new file `stats.py`    # 批次模擬與統計(純邏輯)
+  - A class
+    - `RunRecord` (dataclass)    # 一場模擬的紀錄
+      - 5 attributes
+        - `seed` : int
+        - `cleared` : bool    # 是否通關
+        - `final_hp` : int    # 結束時血量
+        - `layer_hp` : list of int    # 進入各層時的血量
+        - `path` : list of str    # 各層選的節點類型
+  - 3 functions
+    - `record_run(seed, map_name=DEFAULT_MAP, policy=greedy_policy, route_policy=prefer_rest, reward_policy=take_random, relics=None) -> RunRecord`    # 跑一場並記錄
+      - wrap `route_policy` to record `run.hp` and the node type    # 路線策略每層呼叫一次,`simulate_run` 不用改
+      - call `simulate_run` and return a `RunRecord`
+    - `simulate_batch(count, **options) -> list[RunRecord]`    # 用 seed 0 ~ count-1 跑多場,`options` 原樣傳給 `record_run`
+      - raise `ValueError` if `count <= 0`
+      - re-raise `RuntimeError` with the seed    # 附上 seed 才能重現,不默默略過
+    - `summarize(records) -> dict`    # 彙總多場紀錄
+      - raise `ValueError` if `records` is empty
+      - `runs`、`cleared`、`clear_rate`
+      - `hp_mean`、`hp_median`、`hp_p10`、`hp_min`    # 只算通關場次;無人通關為 `None`
+      - `deaths` : `{(層索引, 節點類型): 場數}`
+      - `layer_hp` : `[(平均血量, 到達場數)]`    # 只含活著走到該層的場次
+- Add new file `stats_report.py` (in `ui/`)    # 批次模擬報表;執行:`uv run python -m ui.stats_report [場數]`
+  - 2 constants
+    - `DEFAULT_COUNT = 2000`
+    - `COMBOS` : list of tuple    # `(名稱, 路線策略, 獎勵策略)`;偏休息 / 偏精英 × 隨機拿牌 / 全部跳過,共 4 組
+  - 3 functions
+    - `format_summary(name, summary) -> str`    # 通關率、通關剩血、進入各層血量、死亡位置;不做欄位對齊,避免中文字寬在 Colab 跑版
+    - `report(count=DEFAULT_COUNT, print_fn=print) -> None`    # 每個組合用同一批 seed 各跑 `count` 場,戰鬥策略為 `greedy_policy`
+    - `main(argv=None) -> None`    # 第一個參數是場數,沒給就用 `DEFAULT_COUNT`
+- Add `test_settle_battle.py`, `test_simulation.py`, `test_stats.py` and `test_stats_report.py`
+ 
+---
+ 
+## 1151223
+ 
+- Add new file `scoring.py`    # 出牌評分(純邏輯),`smart_policy` 用;只看玩家看得到的資訊,不改變任何狀態
+  - 8 constants    # 權重是初始猜測值,之後用批次模擬調整
+    - `DAMAGE_WEIGHT = 1.0`
+    - `HEAL_WEIGHT = 0.8`    # 傷害能讓敵人提早倒下,所以治療看得稍低
+    - `KILL_BONUS = 8.0`    # 擊殺會讓敵人少行動,額外加分
+    - `POISON_WEIGHT = 0.8`    # 中毒要等敵人行動才扣血,打折
+    - `PREVENT_WEIGHT = 0.8`    # 虛弱少受的傷害,比照治療
+    - `LATER_STACK_VALUE = 1.0`    # 看不到的未來行動 / 回合,每層給固定估值
+    - `TEMPO_WEIGHT = 0.4`    # 每延後 1% 的基本代價(之後的回合全部往後移)
+    - `LATER_ACTION_DAMAGE = 5`    # 看不到意圖的行動,用固定傷害估計
+  - 8 functions
+    - `raw_damage(card, source, target) -> int`    # 含虛弱、易傷,不考慮剩餘血量
+      - sum `modify_damage` of every `damage` effect not targeting self    # 逐段計算,捨去方式才和實際結算一致
+    - `raw_heal(card) -> int`    # 對自己的治療量,不考慮血量上限
+    - `score_damage_heal(damage, heal, target_hp, missing_hp) -> float`
+      - count damage up to `target_hp` and heal up to `missing_hp`    # 溢出不給分
+      - add `KILL_BONUS` if `target_hp > 0` and `damage >= target_hp`
+    - `added_stacks(plan, target, name) -> int`    # 這個出法讓 `target` 多幾層狀態;`plan = [(card, target)]`
+    - `_poison_total(stacks) -> int`    # 底線表示內部使用
+      - return `stacks * (stacks + 1) // 2`    # 中毒一路扣完的總傷害
+    - `score_status(plan, enemy, player, hp_left) -> float`    # 對 `enemy` 上狀態的價值
+      - return `0.0` if `hp_left <= 0`    # 死了就沒有價值
+      - poison : `POISON_WEIGHT` × 增加的總傷害    # 以 `hp_left` 為上限
+      - weak : 下一招看得到(且目標原本沒有虛弱)時精確計算少受的傷害 × `PREVENT_WEIGHT`,其餘層數用 `LATER_STACK_VALUE`
+      - vulnerable : 層數 × `LATER_STACK_VALUE`    # 本回合加成算在傷害裡,這裡只算之後的回合
+    - `time_shift(plan) -> int`    # 自己下次行動移動多少 %(正 = 延後,負 = 提前)
+    - `score_timing(shift, order, player, enemies) -> float`    # 時間成本分數;`order` = `preview_order` 的結果,`enemies` = 打完後還活著的敵人
+      - return `0.0` if `shift` is `0`
+      - `score = -TEMPO_WEIGHT * shift`
+      - return `score` if the player is not in `order`    # 只算基本代價
+      - `new_turn = next_turn + distance * shift / 100`
+      - 敵人行動因此變成插到玩家前面就扣分,變成排到後面就加分:`PREVENT_WEIGHT` × 傷害    # 每個敵人第一次行動用意圖,之後用 `LATER_ACTION_DAMAGE`
+      - 同時間玩家優先,所以用嚴格小於比較
+- Add new file `planner.py`    # 組合挑選(純邏輯):找出本回合能量內總分最高的出法
+  - 6 functions
+    - `_with_vulnerable(enemy, plan) -> Enemy`    # 底線表示內部使用
+      - return `enemy` itself if the plan adds no vulnerable
+      - otherwise return a copy with vulnerable added    # 用來算傷害,原本的敵人不變
+    - `_evaluate(plan, battle, enemies, order) -> tuple`    # 回傳 `(分數, 集火指標)`,不改變戰鬥狀態
+      - add the heal score, then the damage and status score of every enemy
+      - `focus` = sum of squared remaining hp    # 同分時越大代表越集火血少的敵人
+      - add `score_timing` if any enemy survives    # 全滅就沒有下一回合
+    - `_is_advance(card) -> bool`
+    - `best_plan(battle, banned=frozenset()) -> list`    # 回傳最好的 `[(card, target)]`,空清單 = 不出牌;`banned` = 不准出的卡名(禁牌檢查用)
+      - return `[]` if there is no living enemy
+      - `cards` = hand cards where `battle.can_play(card)` and the name is not in `banned`
+      - `order = battle.preview_order(PREVIEW_LIMIT, PREVIEW_LIMIT)`    # 固定看滿 10 次行動,延後後插進來的敵人才看得到
+      - enumerate every card combination within energy × target assignment    # 每回合最多一張拉條;不用選目標的牌只有一種分配
+      - compare `(score, focus, -cost, -size)`    # 再同分:省能量、少出牌
+    - `_priority(battle, play) -> int`    # 出牌順序:易傷 -> 攻擊 -> 其他
+    - `smart_policy(battle, banned=frozenset()) -> tuple | None`    # policy 介面
+      - call `best_plan(battle, banned)` and return `None` if the plan is empty
+      - otherwise return the play with the highest priority    # 每次重新規劃,只出計畫中的一張
+- Update `simulation.py`    # 1151223更新:可指定起始牌組與血量上限(用 `sed` 修改)
+  - 6 functions    # 數量不變,只改 `simulate_run`
+    - `simulate_run(seed=None, map_name=DEFAULT_MAP, policy=greedy_policy, route_policy=prefer_rest, reward_policy=take_random, relics=None, deck=None, max_hp=PLAYER_MAX_HP) -> Run`    # 1151223更新:新增 `deck`、`max_hp` 參數
+      - `deck` = list of card names, `starter_deck_names()` if `None`    # 空清單不會換成起始牌組,由 `Run` 丟 `ValueError`
+- Update `stats.py`    # 1151223更新:傳遞起始牌組與血量上限(用 `sed` 修改)
+  - A class and 3 functions    # 數量不變,只改 `record_run`
+    - `record_run(..., relics=None, deck=None, max_hp=PLAYER_MAX_HP) -> RunRecord`    # 1151223更新:新增 `deck`、`max_hp`,原樣傳給 `simulate_run`
+- Update `ui/stats_report.py`    # 1151223更新:並列比較 `greedy_policy` 與 `smart_policy`
+  - 3 constants    # 1151223更新:由 2 個增為 3 個
+    - `DEFAULT_COUNT = 2000`
+    - `COMBOS` : list of tuple
+    - `POLICIES` : list of tuple    # 1151223更新:新增;`(名稱, 函式)`:`greedy_policy`、`smart_policy`
+  - 3 functions    # 不變
+    - `format_summary(name, summary) -> str`
+    - `report(count=DEFAULT_COUNT, print_fn=print) -> None`    # 1151223更新:每種戰鬥策略 × 每個組合,用同一批 seed 各跑 `count` 場
+    - `main(argv=None) -> None`
+- Add `test_scoring.py`, `test_planner.py`, `test_planner_status.py`, `test_planner_timing.py`, `test_planner_ban.py` and `test_simulation_options.py`
+- Update `test_stats_report.py`    # 1151223更新:用 `cat >>` 追加 `test_report_compares_both_policies`
