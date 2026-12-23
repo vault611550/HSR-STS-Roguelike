@@ -2,8 +2,10 @@
 import copy
 from itertools import combinations, product
 
+from core.battle import PREVIEW_LIMIT
 from core.scoring import (added_stacks, raw_damage, raw_heal,
-                          score_damage_heal, score_status)
+                          score_damage_heal, score_status, score_timing,
+                          time_shift)
 from core.statuses import VULNERABLE
 from core.targeting import needs_target
 
@@ -19,12 +21,13 @@ def _with_vulnerable(enemy, plan):
     return preview
 
 
-def _evaluate(plan, battle, enemies):
+def _evaluate(plan, battle, enemies, order):
     """plan = [(card, target)]。回傳 (分數, 集火指標),不改變戰鬥狀態。"""
     player = battle.player
     heal = sum(raw_heal(card) for card, _ in plan)
     score = score_damage_heal(0, heal, 0, player.max_hp - player.hp)
     focus = 0
+    survivors = []
     for enemy in enemies:
         preview = _with_vulnerable(enemy, plan)
         damage = sum(raw_damage(card, player, preview)
@@ -34,7 +37,15 @@ def _evaluate(plan, battle, enemies):
         score += score_status(plan, enemy, player, hp_left)
         # 同分時:剩餘血量越集中(平方和越大)代表越集火血少的敵人
         focus += hp_left ** 2
+        if hp_left:
+            survivors.append(enemy)
+    if survivors:   # 全滅就沒有下一回合,不用算時間成本
+        score += score_timing(time_shift(plan), order, player, survivors)
     return score, focus
+
+
+def _is_advance(card) -> bool:
+    return any(e["type"] == "advance" for e in card.effects)
 
 
 def best_plan(battle) -> list:
@@ -44,17 +55,21 @@ def best_plan(battle) -> list:
     if not enemies:
         return []
     cards = [c for c in battle.deck.hand if battle.can_play(c)]
+    # 固定看滿 10 次行動,延後後插進來的敵人才看得到
+    order = battle.preview_order(PREVIEW_LIMIT, PREVIEW_LIMIT)
     best, best_key = [], None
     for size in range(len(cards) + 1):
         for combo in combinations(cards, size):
             cost = sum(c.cost for c in combo)
             if cost > battle.energy:
                 continue
+            if sum(_is_advance(c) for c in combo) > 1:   # 每回合限用一次拉條
+                continue
             # 不用選目標的牌只有一種分配(照介面仍要給一個存活敵人)
             choices = [enemies if needs_target(c) else enemies[:1] for c in combo]
             for targets in product(*choices):
                 plan = list(zip(combo, targets))
-                score, focus = _evaluate(plan, battle, enemies)
+                score, focus = _evaluate(plan, battle, enemies, order)
                 key = (score, focus, -cost, -size)   # 再同分:省能量、少出牌
                 if best_key is None or key > best_key:
                     best, best_key = plan, key

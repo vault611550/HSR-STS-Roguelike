@@ -1,5 +1,8 @@
 """出牌評分(純邏輯)。smart_policy 用;只看玩家看得到的資訊,不改變任何狀態。"""
+from fractions import Fraction
+
 from core.statuses import POISON, VULNERABLE, WEAK, modify_damage
+from core.timeline import BASE_DISTANCE
 
 # 權重是初始猜測值,之後用批次模擬調整
 DAMAGE_WEIGHT = 1.0
@@ -73,4 +76,44 @@ def score_status(plan, enemy, player, hp_left) -> float:
 
     # 本回合的加成算在傷害裡,這裡只算「之後的回合」
     score += LATER_STACK_VALUE * added_stacks(plan, enemy, VULNERABLE)
+    return score
+
+
+TEMPO_WEIGHT = 0.4         # 每延後 1% 的基本代價(之後的回合全部往後移)
+LATER_ACTION_DAMAGE = 5    # 看不到意圖的行動,用固定傷害估計
+
+
+def time_shift(plan) -> int:
+    """這個出法讓自己下次行動移動多少 %(正 = 延後,負 = 提前)。"""
+    sign = {"delay": 1, "advance": -1}
+    return sum(sign[e["type"]] * e["value"] for card, _ in plan
+               for e in card.effects
+               if e["type"] in sign and e.get("target") == "self")
+
+
+def score_timing(shift, order, player, enemies) -> float:
+    """時間成本的分數(延後為負、提前為正)。
+    order = preview_order 的結果;enemies = 本回合打完後還活著的敵人。"""
+    if not shift:
+        return 0.0
+    score = -TEMPO_WEIGHT * shift
+    next_turn = next((t for t, unit in order if unit is player), None)
+    if next_turn is None:     # 預覽範圍內輪不到自己,只算基本代價
+        return score
+    distance = BASE_DISTANCE / Fraction(str(player.speed))
+    new_turn = next_turn + distance * shift / 100
+    seen = []                 # 每個敵人的第一次行動看得到意圖
+    for t, unit in order:
+        enemy = next((e for e in enemies if e is unit), None)
+        if enemy is None:
+            continue
+        if any(s is enemy for s in seen):
+            damage = LATER_ACTION_DAMAGE
+        else:
+            seen.append(enemy)
+            intent = enemy.intent
+            damage = raw_damage(intent, enemy, player) if intent else 0
+        # 同時間玩家優先(最先加入時間軸),所以用嚴格小於
+        before, after = t < next_turn, t < new_turn
+        score -= PREVENT_WEIGHT * damage * (int(after) - int(before))
     return score
