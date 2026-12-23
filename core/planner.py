@@ -1,24 +1,39 @@
 """組合挑選(純邏輯):找出本回合能量內總分最高的出法。"""
+import copy
 from itertools import combinations, product
 
-from core.scoring import raw_damage, raw_heal, score_damage_heal
+from core.scoring import (added_stacks, raw_damage, raw_heal,
+                          score_damage_heal, score_status)
+from core.statuses import VULNERABLE
 from core.targeting import needs_target
+
+
+def _with_vulnerable(enemy, plan):
+    """計畫中會上易傷時,回傳帶易傷的複本來算傷害;原本的敵人不變。"""
+    stacks = added_stacks(plan, enemy, VULNERABLE)
+    if not stacks:
+        return enemy
+    preview = copy.copy(enemy)
+    preview.statuses = dict(enemy.statuses)
+    preview.add_status(VULNERABLE, stacks)
+    return preview
 
 
 def _evaluate(plan, battle, enemies):
     """plan = [(card, target)]。回傳 (分數, 集火指標),不改變戰鬥狀態。"""
     player = battle.player
-    damage = [0] * len(enemies)
-    heal = 0
-    for card, target in plan:
-        heal += raw_heal(card)
-        for i, enemy in enumerate(enemies):
-            if enemy is target:
-                damage[i] += raw_damage(card, player, enemy)
+    heal = sum(raw_heal(card) for card, _ in plan)
     score = score_damage_heal(0, heal, 0, player.max_hp - player.hp)
-    score += sum(score_damage_heal(d, 0, e.hp, 0) for d, e in zip(damage, enemies))
-    # 同分時:剩餘血量越集中(平方和越大)代表越集火血少的敵人
-    focus = sum(max(e.hp - d, 0) ** 2 for d, e in zip(damage, enemies))
+    focus = 0
+    for enemy in enemies:
+        preview = _with_vulnerable(enemy, plan)
+        damage = sum(raw_damage(card, player, preview)
+                     for card, target in plan if target is enemy)
+        hp_left = max(enemy.hp - damage, 0)
+        score += score_damage_heal(damage, 0, enemy.hp, 0)
+        score += score_status(plan, enemy, player, hp_left)
+        # 同分時:剩餘血量越集中(平方和越大)代表越集火血少的敵人
+        focus += hp_left ** 2
     return score, focus
 
 
@@ -46,9 +61,17 @@ def best_plan(battle) -> list:
     return best
 
 
+def _priority(battle, play) -> int:
+    """出牌順序:易傷 -> 攻擊 -> 其他。"""
+    card, target = play
+    if added_stacks([play], target, VULNERABLE):
+        return 2
+    return 1 if raw_damage(card, battle.player, target) > 0 else 0
+
+
 def smart_policy(battle):
-    """policy 介面:每次重新規劃,只出計畫中的一張;先攻擊再治療。"""
+    """policy 介面:每次重新規劃,只出計畫中優先度最高的一張。"""
     plan = best_plan(battle)
     if not plan:
         return None
-    return max(plan, key=lambda p: raw_damage(p[0], battle.player, p[1]) > 0)
+    return max(plan, key=lambda play: _priority(battle, play))
