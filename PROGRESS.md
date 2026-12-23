@@ -1,7 +1,7 @@
 # PROGRESS.md
  
 > 最後更新:2026-12-23
-> 目前階段:MVP 5 進行中;5-3 升級戰鬥策略已完成(分支 `feature/smart/policy`,564 passed,等待發 PR);下一步:5-4 強度分析
+> 目前階段:MVP 5 進行中;5-4a 分析工具完成(分支 `feature/card-ablation`,570 passed,等待發 PR);分析中發現「拖戰回血」漏洞;下一步:5-4b 指標 → 5-4c 回血牌消耗
 
 ## 一、專案摘要
  
@@ -35,8 +35,12 @@ MVP 5 子項目(依序):
 |---|---|
 | 5-1 整趟模擬(`Run.settle_battle`、`simulate_run`、路線 / 獎勵策略) | ✅ 完成(PR #14 已 merge) |
 | 5-2 批次統計(`core/stats.py`、`ui/stats_report.py`) | ✅ 完成(PR #15 已 merge) |
-| 5-3 升級戰鬥策略(`core/scoring.py`、`core/planner.py`:`smart_policy`) | ✅ 完成(`feature/smart/policy`,待 merge) |
-| 5-4 強度分析(卡牌、遺物、精英 vs 休息) | ⬜ 未開始 |
+| 5-3 升級戰鬥策略(`core/scoring.py`、`core/planner.py`:`smart_policy`) | ✅ 完成(PR #16 已 merge) |
+| 5-4a 分析工具(禁牌、自訂牌組與血量上限) | ✅ 完成(`feature/card-ablation`,待 merge) |
+| 5-4b 新指標(受到傷害、玩家回合數) | ⬜ 未開始 |
+| 5-4c 回血牌加「消耗」 | ⬜ 未開始 |
+| 5-4d 精英 / Boss 戰超時後敵人變強 | ⬜ 未開始 |
+| 5-4e 強度分析(卡牌、遺物、精英 vs 休息) | ⬜ 未開始 |
 | 5-5 數值調整(`data/*.json`) | ⬜ 未開始 |
  
 狀態圖示:⬜ 未開始 / 🔄 進行中 / ✅ 完成
@@ -81,7 +85,7 @@ project/
 │   ├── __init__.py      # 空檔
 │   ├── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、_start_run、_autosave、_clear_save、format_map、format_node、format_trigger、format_relics、format_resume、human policy、各種 format_*
 │   └── stats_report.py  # 批次報表:COMBOS、POLICIES、format_summary、report、main
-├── tests/               # 70 個測試檔,564 個測試(全過,Colab 已確認)
+├── tests/               # 72 個測試檔,570 個測試(全過,Colab 已確認)
 ├── pyproject.toml       # uv 管理,pytest 為 dev 依賴,含 pytest 設定
 ├── uv.lock              # 需 commit
 ├── .gitignore           # 含 saves/
@@ -216,7 +220,8 @@ def delete_save(path) -> None                        # 檔案不存在不算錯�
 
 # core/simulation.py(純邏輯)
 def simulate_run(seed=None, map_name=DEFAULT_MAP, policy=greedy_policy,
-                 route_policy=prefer_rest, reward_policy=take_random, relics=None) -> Run
+                 route_policy=prefer_rest, reward_policy=take_random, relics=None,
+                 deck=None, max_hp=PLAYER_MAX_HP) -> Run    # deck = 起始卡名清單,None = 正式起始牌組
     # 回傳結束後的 Run;死亡時 node_index 停在倒下的那一層(從 0 起算)
     # 遊戲用 Random(seed)(洗牌、獎勵、遺物);獎勵策略用獨立的 policy_rng
     # 同 seed、同樣選擇時結果與 play_run 一致(有測試);路線策略回傳不存在的節點 -> ValueError
@@ -229,7 +234,7 @@ def take_random(run, offer, rng) / skip_all(run, offer, rng)
 class RunRecord:
     seed; cleared; final_hp
     layer_hp: list[int]; path: list[str]             # 進入各層時的血量 / 選的節點類型
-def record_run(seed, map_name, policy, route_policy, reward_policy, relics) -> RunRecord
+def record_run(seed, map_name, policy, route_policy, reward_policy, relics, deck, max_hp) -> RunRecord
     # 包一層 route_policy 來記錄,simulate_run 不用改
 def simulate_batch(count, **options) -> list[RunRecord]   # seed 0~count-1;count<=0 -> ValueError;RuntimeError 會附上 seed 再丟出
 def summarize(records) -> dict                       # 空清單 -> ValueError
@@ -256,9 +261,9 @@ def time_shift(plan) -> int                          # 自己延後 % 為正、�
 def score_timing(shift, order, player, enemies) -> float  # 基本節奏代價 + 插隊敵人造成的傷害
 
 # core/planner.py
-def best_plan(battle) -> list                        # 能量內組合 × 目標分配中總分最高者;空 = 不出牌
+def best_plan(battle, banned=frozenset()) -> list    # 能量內組合 × 目標分配中總分最高者;空 = 不出牌;banned = 不准出的卡名
     # 同分依序:集火血少的敵人、省能量、少出牌;每回合最多一張拉條
-def smart_policy(battle)                             # policy 介面;每次重新規劃,易傷 -> 攻擊 -> 其他
+def smart_policy(battle, banned=frozenset())         # policy 介面(用 functools.partial 帶 banned);每次重新規劃,易傷 -> 攻擊 -> 其他
     # 只看手牌、能量、意圖、行動順序、狀態,不看抽牌堆;simulate_run 預設仍是 greedy_policy
 
 # core/battle.py
@@ -341,6 +346,8 @@ def format_unit / format_status / format_order / format_card / format_move / for
   - 只加傷害 / 治療 / 狀態、重擊延後不扣分時,輸給 greedy(平均 29~40)
   - 上述版本禁出重擊:平均 51.7 / 52.2 / 54.7 / 56.9(依上表組合順序),比目前的 `smart_policy` 高
   - `TEMPO_WEIGHT` 0 / 0.2 / 0.4 / 0.6 的「精英 + 跳過」平均:30.1 / 44.7 / 53.1 / 53.8
+- **5-4a 禁牌檢查(2026-12-23,`smart_policy`,500 場,休息 + 全部跳過,平均剩血)**:基準 48.2;禁出 回復 39.9 / 震懾 45.7 / 包紮 46.5 / 小刀 50.6 / 重擊 52.2 / 淬毒 54.6 / 連擊 58.9 / 打擊 61.6 / 破甲 61.6
+- **拖戰回血漏洞**:回復、包紮隨洗牌一直回到手上,戰鬥沒有時限。整趟平均(回合數 / 戰鬥中回血 / 受到傷害):基準 17.3 / 41.6 / 87.8;禁打擊 22.2 / 82.0 / 109.8。所以「通關剩血」獎勵拖戰,**禁牌後剩血上升不代表 AI 用錯牌,也不代表該牌弱**;5-2、5-3 的剩血數字同樣受影響
 - **已略過**:4-3 的「精英掉落」模擬(2026-12-21 決定):手動試玩精英路線沒有明顯問題,完整平衡等所有功能完善後統一測試(MVP 5)
  
 ## 六、已定案的設計決策
@@ -453,14 +460,18 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 2026-12-23 | 時間成本看行動順序(插隊敵人的傷害),另加節奏扣分 `TEMPO_WEIGHT = 0.4`;新增卡牌後再考慮調整 | 延後會讓之後回合全部後移,只看插隊幾乎沒有改善 |
 | 2026-12-23 | AI 只看玩家看得到的資訊,不偷看抽牌堆;看不到的未來行動用固定估值 | 模擬結果才接近真人玩家 |
 | 2026-12-23 | 保留 `greedy_policy` 且仍是 `simulate_run` 預設;報表兩種策略並列 | 比較基準;既有測試不受影響 |
- 
+ | 2026-12-23 | 卡牌分析用「加一張」+「打擊換成 X」,固定休息 + 全部跳過;指標加壓力測試(較低 max_hp) | 隔離單張牌的影響;通關率已滿分 |
+| 2026-12-23 | 指標加「受到傷害」與「玩家回合數」 | 剩血會獎勵拖戰 |
+| 2026-12-23 | 回血牌(回復、包紮)加「消耗」(原列暫緩,提前做) | 堵住回血來源,比照 STS |
+| 2026-12-23 | 只在精英 / Boss 戰:超時後敵人逐級變強;暫定用 `timeline.now` 計時、畫面顯示倒數;時限由模擬數據決定。與消耗分開兩個 PR | 重要戰鬥不能無限拖;分開做才知道難度變化來自哪一個 |
+
 ## 七、待辦事項
  
 ### 下一步(最多 3 項)
-- [ ] 發 5-3 的 PR(`feature/smart/policy`)並 merge,同步 main、刪除分支
-- [ ] 5-4 強度分析(卡牌、遺物、精英 vs 休息;以 `smart_policy` 為準;視需要擴充統計項目與起始遺物組合;重擊先看)
-- [ ] 5-5 數值調整(`data/*.json`)
- 
+- [ ] 發 5-4a 的 PR(`feature/card-ablation`)並 merge
+- [ ] 5-4b 指標(受到傷害、玩家回合數),先留下修漏洞前的基準
+- [ ] 5-4c 回血牌消耗,重跑基準並記錄各類戰鬥花費時間(之後 5-4d、5-4e、5-5)
+
 ### 之後
 - [ ] 存檔亂數升級成選項 C(seed + 依節點推導子 seed),讀檔後該節點可重現;要改 `play_run` 的 rng 使用方式與既有測試
 - [ ] 存檔多槽位 / 存檔版本遷移(`SAVE_VERSION` 升級時的舊檔處理);從獎勵畫面接續(`reward_offer` 非空)
@@ -487,7 +498,7 @@ def format_unit / format_status / format_order / format_card / format_move / for
 ### 暫緩(想做但不屬於目前 MVP)
 - [ ] 小隊制(方案 B / C)
 - [ ] 格擋(block)、力量加成
-- [ ] 消耗(exhaust)、保留(retain)等卡牌關鍵字
+- [ ] 保留(retain)等其他卡牌關鍵字(消耗已排入 5-4c)
 - [ ] 狀態改為物件、拉條上限放寬到 100%
 - [ ] JSON 改每項一檔、敵人招式改引用
  
@@ -495,6 +506,7 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 | 問題 | 嚴重度 | 備註 |
 |---|---|---|
+| 拖戰回血:留弱敵可慢慢補滿血 | 高 | 見第五節;5-4c、5-4d 處理;小紅珠仍可能讓一般戰鬥拖戰,改完要再量 |
 | 敵人也有拉條時可能無限回合 | 中 | 目前只有玩家能拉條且每回合一次;run() 的 max_actions 為兜底 |
 | 精英與休息路線的取捨尚未平衡 | 低 | 5-3 模擬:`smart_policy` 下精英路線平均剩血高於休息路線(跟 5-2 的 greedy 結果相反);5-4 分析 |
 | 數值平衡未調整 | 低 | 普通敵人偏弱;Boss 對 greedy_policy 已有壓力(見第五節),待手動試玩或 MVP 5 模擬 |
@@ -510,7 +522,7 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 獎勵池目前全卡均勻抽,可抽到已有的卡 | 低 | 卡牌擴充後加稀有度與加權 |
 | 模擬器與 `play_run` 的迴圈是兩份 | 低 | 規則在 `Run`,迴圈順序靠「同 seed 結果一致」的測試把關(只涵蓋偏休息 / 偏精英 + 跳過獎勵);改一邊時要檢查另一邊 |
 | 通關率接近滿分,勝率難以分出強弱 | 中 | `smart_policy` 四組皆 100%;看剩血分布;之後可能需要提高難度 |
-| 重擊可能偏弱 | 低 | 推測:禁出重擊的 AI 平均剩血比目前高(見第五節),也可能是 AI 評估不足;5-4 確認 |
+| 重擊、猛攻強度未知 | 低 | 禁牌結果受拖戰回血影響,漏洞修掉後重測 |
 | 各層平均血量只含活到該層的場次 | 低 | 死亡多時平均會偏樂觀,報表會標到達場數 |
 | `smart_policy` 只看本回合,權重是估計值 | 低 | `TEMPO_WEIGHT` 用 seed 0~499 調整;時間成本不考慮本回合新上的虛弱,也不考慮遺物;休息 + 跳過的 P10 低於 greedy(36 vs 41) |
 | 完整批次報表耗時較久 | 低 | 2 策略 × 4 組 × 2000 場約數分鐘;快速確認可用 `ui.stats_report 200` |
@@ -529,7 +541,8 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 ## 九、測試狀態
  
-- 70 個測試檔 / 564 個測試全過(執行:`uv run pytest`),Colab 已確認(2026-12-23)
+- 72 個測試檔 / 570 個測試全過(執行:`uv run pytest`),Colab 已確認(2026-12-23)
+- 5-4a 新增:禁牌(不出指定牌、不改手牌)、自訂起始牌組與血量上限
 - 5-1 新增:`settle_battle`(勝 / 敗 / 精英遺物 / 錯誤時狀態不變)、`simulate_run`(可重現、與 `play_run` 一致、策略行為、死亡層數)
 - 5-2 新增:`record_run`(與 `simulate_run` 一致)、批次可重現、死亡位置、彙總數值、錯誤附 seed、空輸入、報表格式與四組輸出
 - 5-3 新增:評分(傷害、治療、溢出、擊殺)、組合挑選(高費卡、集火、不改狀態)、狀態(易傷先出、中毒上限、虛弱給攻擊高者)、時間成本(插隊、拉條、每回合一張)、報表兩策略並列
@@ -583,19 +596,19 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 ## 十一、本次對話交接
 
-- 目前分支:`feature/smart/policy`(5-3;已 push,尚未發 PR / merge)
-- 這次完成了:確認 5-2 已 merge(PR #15);5-3 全部(`core/scoring.py`、`core/planner.py`、報表比較兩種策略);測試 541 -> 564;Colab 跑出 2000 場數字
-- 卡住或不確定的地方:重擊是偏弱還是 AI 評估不足,留到 5-4
-- 下次對話想從哪裡開始:**新對話**。先確認 5-3 的 PR 已 merge,再討論 5-4 強度分析的設計
+- 目前分支:`feature/card-ablation`(5-4a;已 push,尚未發 PR / merge)
+- 這次完成了:`smart_policy` 可禁牌;`simulate_run` / `record_run` 可指定牌組與血量上限;測試 564 -> 570;發現拖戰回血漏洞並定案修法
+- 卡住或不確定的地方:AI 評分對跨回合效果是否低估,漏洞修掉後才能判斷
+- 下次從哪裡開始:確認 5-4a 已 merge,做 5-4b
 
-### 新對話交接訊息(5-3 merge 後,開新對話時整段貼給 Claude)
+### 新對話交接訊息(5-4a merge 後,開新對話時整段貼給 Claude)
 
 ```
 我們在做 HSR 行動條 × STS 牌組構築的文字版 Roguelike(純 Python、Colab + uv、功能分支 + PR 流程)。
 請先讀取 Project 中的 PROGRESS.md(內含完整設計決策、介面、流程備忘),再用一兩句話確認目前階段與下一步。
 
-目前進度:MVP 1~4 完成(藥水 / 主動遺物延後到 pygame UI 開工前);MVP 5 的 5-1 整趟模擬、5-2 批次統計、5-3 戰鬥策略(smart_policy)已完成,564 個測試全過。
-下一步:5-4 強度分析(卡牌、遺物、精英 vs 休息;以第五節的 5-3 數字當基準)。請先列出設計選項、取捨與建議,等我決定後再開分支寫程式。
+目前進度:MVP 1~4 完成(藥水 / 主動遺物延後到 pygame UI 開工前);MVP 5 的 5-1 ~ 5-3 與 5-4a 分析工具已完成,570 個測試全過。分析中發現「拖戰回血」漏洞(見第五節)。
+下一步:5-4b 在模擬統計加入「受到傷害」與「玩家回合數」,先留下修漏洞前的基準;再做 5-4c 回血牌消耗(獨立 PR),之後 5-4d 精英 / Boss 超時敵人變強。有設計選項請先列出取捨與建議,等我決定後再開分支寫程式。
 
 請遵守:
 - 回答用繁體中文,程式碼註解繁體中文、變數函式名英文;commit message 用英文
