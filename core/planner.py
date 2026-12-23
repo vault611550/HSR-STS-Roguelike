@@ -48,13 +48,15 @@ def _is_advance(card) -> bool:
     return any(e["type"] == "advance" for e in card.effects)
 
 
-def best_plan(battle) -> list:
+def best_plan(battle, banned=frozenset()) -> list:
     """列舉所有「能量內的牌組合 x 目標分配」,回傳最好的 [(card, target)]。
-    空清單 = 沒有任何出法值得出。"""
+    空清單 = 沒有任何出法值得出。
+    banned = 不准出的卡名(強度分析的禁牌檢查用)。"""
     enemies = [e for e in battle.enemies if e.is_alive]
     if not enemies:
         return []
-    cards = [c for c in battle.deck.hand if battle.can_play(c)]
+    cards = [c for c in battle.deck.hand
+             if battle.can_play(c) and c.name not in banned]
     # 固定看滿 10 次行動,延後後插進來的敵人才看得到
     order = battle.preview_order(PREVIEW_LIMIT, PREVIEW_LIMIT)
     best, best_key = [], None
@@ -84,9 +86,9 @@ def _priority(battle, play) -> int:
     return 1 if raw_damage(card, battle.player, target) > 0 else 0
 
 
-def smart_policy(battle):
+def smart_policy(battle, banned=frozenset()):
     """policy 介面:每次重新規劃,只出計畫中優先度最高的一張。"""
-    plan = best_plan(battle)
+    plan = best_plan(battle, banned)
     if not plan:
         return None
     return max(plan, key=lambda play: _priority(battle, play))

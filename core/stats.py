@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from core.policies import greedy_policy
-from core.run import DEFAULT_MAP
+from core.run import DEFAULT_MAP, PLAYER_MAX_HP
 from core.simulation import prefer_rest, simulate_run, take_random
 
 
@@ -20,7 +20,7 @@ class RunRecord:
 
 def record_run(seed, map_name=DEFAULT_MAP, policy=greedy_policy,
                route_policy=prefer_rest, reward_policy=take_random,
-               relics=None) -> RunRecord:
+               relics=None, deck=None, max_hp=PLAYER_MAX_HP) -> RunRecord:
     """跑一場並記錄。路線策略每層會被呼叫一次,包一層就能記下血量與選擇。"""
     layer_hp, path = [], []
 
@@ -32,7 +32,8 @@ def record_run(seed, map_name=DEFAULT_MAP, policy=greedy_policy,
 
     run = simulate_run(seed=seed, map_name=map_name, policy=policy,
                        route_policy=recording_route,
-                       reward_policy=reward_policy, relics=relics)
+                       reward_policy=reward_policy, relics=relics,
+                       deck=deck, max_hp=max_hp)
     return RunRecord(seed, run.is_cleared, run.hp, layer_hp, path)
 
 
