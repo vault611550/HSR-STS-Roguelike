@@ -32,3 +32,11 @@ def test_report_prints_every_combo():
 def test_main_reads_count(capsys):
     main(["1"])
     assert "每組 1 場" in capsys.readouterr().out
+
+
+def test_report_compares_both_policies():
+    output = []
+    report(1, print_fn=output.append)
+    text = "\n".join(output)
+    assert "戰鬥策略:greedy_policy" in text
+    assert "戰鬥策略:smart_policy" in text

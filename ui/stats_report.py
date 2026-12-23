@@ -2,6 +2,8 @@
 執行:uv run python -m ui.stats_report [場數]"""
 import sys
 
+from core.planner import smart_policy
+from core.policies import greedy_policy
 from core.simulation import prefer_elite, prefer_rest, skip_all, take_random
 from core.stats import simulate_batch, summarize
 from ui.cli import NODE_LABELS
@@ -14,6 +16,12 @@ COMBOS = [
     ("偏休息 + 全部跳過", prefer_rest, skip_all),
     ("偏精英 + 隨機拿牌", prefer_elite, take_random),
     ("偏精英 + 全部跳過", prefer_elite, skip_all),
+]
+
+# 要比較的戰鬥策略:(名稱, 函式)
+POLICIES = [
+    ("greedy_policy", greedy_policy),
+    ("smart_policy", smart_policy),
 ]
 
 
@@ -42,13 +50,17 @@ def format_summary(name, summary) -> str:
 
 
 def report(count=DEFAULT_COUNT, print_fn=print) -> None:
-    """每個組合用同一批 seed(0 ~ count-1)各跑 count 場。"""
-    print_fn(f"每組 {count} 場,戰鬥策略:greedy_policy")
-    for name, route_policy, reward_policy in COMBOS:
-        records = simulate_batch(count, route_policy=route_policy,
-                                 reward_policy=reward_policy)
+    """每種戰鬥策略 x 每個組合,都用同一批 seed(0 ~ count-1)各跑 count 場。"""
+    print_fn(f"每組 {count} 場")
+    for policy_name, policy in POLICIES:
         print_fn("")
-        print_fn(format_summary(name, summarize(records)))
+        print_fn(f"===== 戰鬥策略:{policy_name} =====")
+        for name, route_policy, reward_policy in COMBOS:
+            records = simulate_batch(count, policy=policy,
+                                     route_policy=route_policy,
+                                     reward_policy=reward_policy)
+            print_fn("")
+            print_fn(format_summary(name, summarize(records)))
 
 
 def main(argv=None) -> None:
