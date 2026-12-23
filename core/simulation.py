@@ -10,7 +10,7 @@ import random
 from core.battle import BattleResult
 from core.content import make_encounter
 from core.policies import greedy_policy
-from core.run import DEFAULT_MAP, Run
+from core.run import DEFAULT_MAP, PLAYER_MAX_HP, Run, starter_deck_names
 
 
 # ---- 路線策略 ----
@@ -42,14 +42,16 @@ def skip_all(run, offer, rng):
 
 def simulate_run(seed=None, map_name=DEFAULT_MAP, policy=greedy_policy,
                  route_policy=prefer_rest, reward_policy=take_random,
-                 relics=None) -> Run:
+                 relics=None, deck=None, max_hp=PLAYER_MAX_HP) -> Run:
     """自動跑完一趟 run,回傳結束後的 Run(通關或死亡)。
     rng 只給遊戲本身(洗牌、獎勵、遺物);獎勵策略另用 policy_rng,
     策略裡的隨機才不會打亂遊戲的亂數順序。
-    死亡時 node_index 停在倒下的那一層(從 0 起算)。"""
+    死亡時 node_index 停在倒下的那一層(從 0 起算)。
+    deck = 起始牌組的卡名清單(None = 正式起始牌組);max_hp = 血量上限。"""
     rng = random.Random(seed)
     policy_rng = random.Random(None if seed is None else f"policy-{seed}")
-    run = Run(map_name=map_name, relics=relics or [])
+    run = Run(max_hp=max_hp, map_name=map_name, relics=relics or [],
+              deck=starter_deck_names() if deck is None else deck)
 
     while not run.is_cleared:
         choices = run.current_choices()
