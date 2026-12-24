@@ -39,6 +39,7 @@ class Battle:
         self.energy = 0               # 能量是戰鬥規則,不放進 Entity
         self._advance_used = False    # 本回合是否已用過拉條(防連續行動)
         self.last_poison_loss = 0     # 最近一次 step 開始時,行動者因中毒損失的血量(給 UI 顯示)
+        self.player_turns = 0         # 玩家回合數(模擬統計用)
         self.events = EventBus()      # 事件匯流排:遺物(日後也可以是敵人)在這裡訂閱
         self.trigger_log: list[str] = []   # 最近一次 step 內觸發的遺物名(給 UI 顯示),每次 step 開頭清空
         self._started = False         # battle_start 是否已發出(第一次 step 時發)
@@ -136,6 +137,7 @@ class Battle:
         self._require_ongoing()
         self._require_deck()
         self.energy = self.max_energy
+        self.player_turns += 1
         self._advance_used = False
         drawn = self.deck.draw(self.hand_size)
         self.events.emit(PLAYER_TURN_START)   # 抽牌、能量回滿之後
