@@ -7,6 +7,7 @@ from core.timeline import BASE_DISTANCE
 # 權重是初始猜測值,之後用批次模擬調整
 DAMAGE_WEIGHT = 1.0
 HEAL_WEIGHT = 0.8    # 傷害能讓敵人提早倒下,所以治療看得稍低
+EXHAUST_HEAL_THRESHOLD = 0.5   # 消耗型回血:有效回血比例要「超過」此值才值得打(0 <= x < 1,0 = 不扣分)
 KILL_BONUS = 8.0     # 擊殺會讓敵人少行動,額外加分
 
 
@@ -117,3 +118,15 @@ def score_timing(shift, order, player, enemies) -> float:
         before, after = t < next_turn, t < new_turn
         score -= PREVENT_WEIGHT * damage * (int(after) - int(before))
     return score
+
+
+def score_exhaust_waste(plan, missing_hp) -> float:
+    """消耗型回血牌的溢出扣分(回傳 0 或負數)。整場只能用一次,浪費掉就沒有了。
+    扣分權重由門檻推得,剛好在「有效比例 = 門檻」時,治療分與扣分互相抵銷。"""
+    threshold = EXHAUST_HEAL_THRESHOLD
+    if not 0 <= threshold < 1:
+        raise ValueError("EXHAUST_HEAL_THRESHOLD 必須滿足 0 <= x < 1")
+    total = sum(raw_heal(card) for card, _ in plan)
+    exhaust = sum(raw_heal(card) for card, _ in plan if card.exhaust)
+    wasted = min(exhaust, max(total - missing_hp, 0))
+    return -HEAL_WEIGHT * threshold / (1 - threshold) * wasted
