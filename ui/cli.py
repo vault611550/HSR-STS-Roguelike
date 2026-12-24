@@ -66,7 +66,8 @@ def _format_effects(card) -> str:
 
 
 def format_card(card) -> str:
-    return f"{card.name}(費{card.cost}):{_format_effects(card)}"
+    tag = " [消耗]" if card.exhaust else ""
+    return f"{card.name}(費{card.cost}):{_format_effects(card)}{tag}"
 
 
 def format_move(card) -> str:

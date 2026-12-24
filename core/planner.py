@@ -4,6 +4,7 @@ from itertools import combinations, product
 
 from core.battle import PREVIEW_LIMIT
 from core.scoring import (added_stacks, raw_damage, raw_heal,
+                          score_exhaust_waste,
                           score_damage_heal, score_status, score_timing,
                           time_shift)
 from core.statuses import VULNERABLE
@@ -26,6 +27,7 @@ def _evaluate(plan, battle, enemies, order):
     player = battle.player
     heal = sum(raw_heal(card) for card, _ in plan)
     score = score_damage_heal(0, heal, 0, player.max_hp - player.hp)
+    score += score_exhaust_waste(plan, player.max_hp - player.hp)
     focus = 0
     survivors = []
     for enemy in enemies:
