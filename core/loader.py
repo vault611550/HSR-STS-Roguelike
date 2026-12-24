@@ -12,7 +12,7 @@ from core.statuses import KNOWN_STATUSES
 # 以模組檔案位置計算,不依賴工作目錄
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
-_CARD_KEYS = {"name", "cost", "effects"}
+_CARD_KEYS = {"name", "cost", "effects", "exhaust"}
 _EFFECT_KEYS = {"type", "value", "name", "target"}
 _ENEMY_KEYS = {"name", "max_hp", "speed", "moves"}
 
@@ -87,6 +87,8 @@ def validate_card(data, where: str) -> None:
     cost = data.get("cost")
     if not _is_int(cost) or cost < 0:
         raise ValueError(f"{where}:cost 必須是 >= 0 的整數,收到 {cost!r}")
+    if not isinstance(data.get("exhaust", False), bool):
+        raise ValueError(f"{where}:exhaust 必須是 true 或 false")
     effects = data.get("effects")
     if not isinstance(effects, list) or not effects:
         raise ValueError(f"{where}:effects 必須是非空清單")
@@ -137,6 +139,8 @@ def load_enemies(path=None) -> dict:
         if not isinstance(moves, list) or not moves:
             raise ValueError(f"{where}:moves 必須是非空清單")
         for i, move in enumerate(moves, 1):
+            if isinstance(move, dict) and "exhaust" in move:   # 敵人沒有牌組
+                raise ValueError(f"{where} 的第 {i} 個招式:敵人招式不能有 exhaust")
             validate_card(move, f"{where} 的第 {i} 個招式")
     return raw
 

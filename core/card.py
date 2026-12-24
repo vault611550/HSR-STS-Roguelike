@@ -7,6 +7,7 @@ class Card:
     name: str
     cost: int
     effects: list[dict] = field(default_factory=list)
+    exhaust: bool = False   # 消耗:打出後本場戰鬥不再回到牌組
 
     @classmethod
     def from_dict(cls, data: dict) -> "Card":
@@ -15,4 +16,5 @@ class Card:
             name=data["name"],
             cost=data["cost"],
             effects=list(data.get("effects", [])),
+            exhaust=data.get("exhaust", False),
         )
