@@ -10,6 +10,9 @@ class Entity:
     hp: int = field(init=False)  # 由 max_hp 決定,不讓外部傳入
     # 狀態名 -> 層數。層數歸零就從字典移除
     statuses: dict[str, int] = field(default_factory=dict, init=False)
+    # 累計實際扣血與回血量(模擬統計用);每場戰鬥新建玩家,自然歸零
+    damage_taken: int = field(default=0, init=False, compare=False)
+    healed: int = field(default=0, init=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.max_hp <= 0:
@@ -28,6 +31,7 @@ class Entity:
             raise ValueError("傷害不能是負數")
         lost = min(amount, self.hp)
         self.hp -= lost
+        self.damage_taken += lost
         return lost
 
     def heal(self, amount: int) -> int:
@@ -39,6 +43,7 @@ class Entity:
             raise ValueError("已死亡的單位不能被治療")
         restored = min(amount, self.max_hp - self.hp)
         self.hp += restored
+        self.healed += restored
         return restored
 
     # ---- 狀態 ----
