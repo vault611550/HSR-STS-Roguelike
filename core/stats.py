@@ -1,11 +1,21 @@
 """批次模擬與統計(純邏輯)。MVP 5 的平衡分析用。"""
 import statistics
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from core.policies import greedy_policy
 from core.run import DEFAULT_MAP, PLAYER_MAX_HP
 from core.simulation import prefer_rest, simulate_run, take_random
+
+
+@dataclass
+class BattleRecord:
+    """一場戰鬥的紀錄。time = 戰鬥結束時的 timeline.now。"""
+    node_type: str
+    turns: int
+    damage_taken: int
+    healed: int
+    time: float
 
 
 @dataclass
@@ -16,13 +26,14 @@ class RunRecord:
     final_hp: int
     layer_hp: list[int]
     path: list[str]
+    battles: list[BattleRecord] = field(default_factory=list)
 
 
 def record_run(seed, map_name=DEFAULT_MAP, policy=greedy_policy,
                route_policy=prefer_rest, reward_policy=take_random,
                relics=None, deck=None, max_hp=PLAYER_MAX_HP) -> RunRecord:
     """跑一場並記錄。路線策略每層會被呼叫一次,包一層就能記下血量與選擇。"""
-    layer_hp, path = [], []
+    layer_hp, path, battles = [], [], []
 
     def recording_route(run, choices):
         node = route_policy(run, choices)
@@ -30,11 +41,17 @@ def record_run(seed, map_name=DEFAULT_MAP, policy=greedy_policy,
         path.append(node["type"])
         return node
 
+    def record_battle(node_type, battle):
+        player = battle.player
+        battles.append(BattleRecord(node_type, battle.player_turns,
+                                    player.damage_taken, player.healed,
+                                    float(battle.timeline.now)))
+
     run = simulate_run(seed=seed, map_name=map_name, policy=policy,
                        route_policy=recording_route,
                        reward_policy=reward_policy, relics=relics,
-                       deck=deck, max_hp=max_hp)
-    return RunRecord(seed, run.is_cleared, run.hp, layer_hp, path)
+                       deck=deck, max_hp=max_hp, on_battle=record_battle)
+    return RunRecord(seed, run.is_cleared, run.hp, layer_hp, path, battles)
 
 
 def simulate_batch(count, **options) -> list[RunRecord]:

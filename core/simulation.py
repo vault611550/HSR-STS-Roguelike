@@ -42,12 +42,14 @@ def skip_all(run, offer, rng):
 
 def simulate_run(seed=None, map_name=DEFAULT_MAP, policy=greedy_policy,
                  route_policy=prefer_rest, reward_policy=take_random,
-                 relics=None, deck=None, max_hp=PLAYER_MAX_HP) -> Run:
+                 relics=None, deck=None, max_hp=PLAYER_MAX_HP,
+                 on_battle=None) -> Run:
     """自動跑完一趟 run,回傳結束後的 Run(通關或死亡)。
     rng 只給遊戲本身(洗牌、獎勵、遺物);獎勵策略另用 policy_rng,
     策略裡的隨機才不會打亂遊戲的亂數順序。
     死亡時 node_index 停在倒下的那一層(從 0 起算)。
-    deck = 起始牌組的卡名清單(None = 正式起始牌組);max_hp = 血量上限。"""
+    deck = 起始牌組的卡名清單(None = 正式起始牌組);max_hp = 血量上限。
+    on_battle(node_type, battle):每場戰鬥打完(含打輸)呼叫一次,給統計用。"""
     rng = random.Random(seed)
     policy_rng = random.Random(None if seed is None else f"policy-{seed}")
     run = Run(max_hp=max_hp, map_name=map_name, relics=relics or [],
@@ -64,6 +66,8 @@ def simulate_run(seed=None, map_name=DEFAULT_MAP, policy=greedy_policy,
 
         battle = run.start_battle(make_encounter(node["encounter"]), rng)
         battle.run(policy)
+        if on_battle is not None:
+            on_battle(node["type"], battle)
         result, _ = run.settle_battle(battle, node["type"], rng)
         if result is BattleResult.LOST:
             break
