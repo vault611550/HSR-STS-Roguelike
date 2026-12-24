@@ -92,4 +92,36 @@ def summarize(records) -> dict:
         "hp_min": hps[0] if hps else None,
         "deaths": dict(sorted(deaths.items())),
         "layer_hp": layer_hp,
+        "totals": total_metrics(records),
+        "by_type": metrics_by_type(records),
     }
+
+
+BATTLE_METRICS = ("turns", "damage_taken", "healed", "time")
+
+
+def total_metrics(records) -> dict | None:
+    """整趟總和的平均。比照剩血,只算通關場次;沒有人通關時為 None。"""
+    cleared = [r for r in records if r.cleared]
+    if not cleared:
+        return None
+    return {key: statistics.mean(sum(getattr(b, key) for b in r.battles)
+                                 for r in cleared)
+            for key in BATTLE_METRICS}
+
+
+def metrics_by_type(records) -> dict:
+    """每場戰鬥的平均,按節點類型分組;包含所有打過的戰鬥(含打輸)。
+    time_p90:時間由短到長排序後,位於 90% 位置的值。"""
+    result = {}
+    for node_type in ("battle", "elite", "boss"):
+        battles = [b for r in records for b in r.battles if b.node_type == node_type]
+        if not battles:
+            continue
+        stats = {key: statistics.mean(getattr(b, key) for b in battles)
+                 for key in BATTLE_METRICS}
+        times = sorted(b.time for b in battles)
+        stats["time_p90"] = times[len(times) * 9 // 10]
+        stats["count"] = len(battles)
+        result[node_type] = stats
+    return result

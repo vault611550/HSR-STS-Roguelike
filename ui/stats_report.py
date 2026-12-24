@@ -25,6 +25,11 @@ POLICIES = [
 ]
 
 
+def _format_metrics(m) -> str:
+    return (f"回合 {m['turns']:.1f} / 受到傷害 {m['damage_taken']:.1f}"
+            f" / 回血 {m['healed']:.1f} / 時間 {m['time']:.0f}")
+
+
 def format_summary(name, summary) -> str:
     """把 summarize 的結果排成文字。不做欄位對齊,避免中文字寬在 Colab 跑版。"""
     lines = [
@@ -46,6 +51,12 @@ def format_summary(name, summary) -> str:
     deaths = [f"第{i + 1}層{NODE_LABELS[node]} {count}場"
               for (i, node), count in summary["deaths"].items()]
     lines.append("死亡位置:" + ("、".join(deaths) or "無"))
+    totals = summary["totals"]
+    if totals:
+        lines.append(f"整趟平均:{_format_metrics(totals)}")
+    for node, stats in summary["by_type"].items():
+        lines.append(f"{NODE_LABELS[node]}({stats['count']}場):{_format_metrics(stats)}"
+                     f"(時間 P90 {stats['time_p90']:.0f})")
     return "\n".join(lines)
 
 
