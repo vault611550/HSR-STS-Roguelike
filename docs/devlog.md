@@ -1935,3 +1935,123 @@
     - `main(argv=None) -> None`
 - Add `test_scoring.py`, `test_planner.py`, `test_planner_status.py`, `test_planner_timing.py`, `test_planner_ban.py` and `test_simulation_options.py`
 - Update `test_stats_report.py`    # 1151223更新:用 `cat >>` 追加 `test_report_compares_both_policies`
+ 
+---
+ 
+## 1151224
+ 
+- Update `entity.py`    # 1151224更新:新增受傷與回血的累計值,模擬統計用(5-4b,用 `sed` 修改)
+  - A class
+    - `Entity` (dataclass)
+      - 7 attributes    # 1151224更新:由 5 個增為 7 個;其餘不變
+        - `name` : str
+        - `max_hp` : int
+        - `speed` : float
+        - `hp` : int
+        - `statuses` : dict of str to int
+        - `damage_taken` : int    # 1151224更新:新增;累計實際扣血量,`field(default=0, init=False, compare=False)`;每場戰鬥新建玩家,自然歸零
+        - `healed` : int    # 1151224更新:新增;累計實際回血量,設定同上
+      - 6 methods and 1 property    # 數量不變
+        - `take_damage(amount) -> int`    # 1151224更新:`self.damage_taken += lost`(超過剩餘血量的部分不計)
+        - `heal(amount) -> int`    # 1151224更新:`self.healed += restored`(超過上限的部分不計)
+- Update `battle.py`    # 1151224更新:新增玩家回合數
+  - A class
+    - `Battle`
+      - 14 attributes    # 1151224更新:由 13 個增為 14 個;其餘不變
+        - `player_turns` : int    # 1151224更新:新增;玩家回合數,初始 0(模擬統計用)
+      - 1 property and 15 methods    # 數量不變
+        - `start_player_turn() -> list`    # 1151224更新:`energy` 回滿之後 `player_turns += 1`
+- Update `simulation.py`    # 1151224更新:新增戰鬥結束的回呼
+  - 6 functions    # 數量不變,只改 `simulate_run`
+    - `simulate_run(..., relics=None, deck=None, max_hp=PLAYER_MAX_HP, on_battle=None) -> Run`    # 1151224更新:新增 `on_battle` 參數
+      - call `on_battle(node["type"], battle)` if given, after `battle.run(policy)` and before `run.settle_battle`    # 每場戰鬥呼叫一次,含打輸
+- Update `stats.py`    # 1151224更新:新增每場戰鬥紀錄與指標彙總
+  - A constant    # 1151224更新:新增
+    - `BATTLE_METRICS = ("turns", "damage_taken", "healed", "time")`
+  - Two classes    # 1151224更新:由 1 個增為 2 個
+    - `BattleRecord` (dataclass)    # 1151224更新:新增;一場戰鬥的紀錄
+      - 5 attributes
+        - `node_type` : str    # 節點類型
+        - `turns` : int    # 玩家回合數
+        - `damage_taken` : int    # 玩家受到的傷害
+        - `healed` : int    # 玩家在戰鬥中的回血量
+        - `time` : float    # 戰鬥結束時的 `timeline.now`
+    - `RunRecord` (dataclass)
+      - 6 attributes    # 1151224更新:由 5 個增為 6 個
+        - `seed` : int
+        - `cleared` : bool
+        - `final_hp` : int
+        - `layer_hp` : list of int
+        - `path` : list of str
+        - `battles` : list of `BattleRecord`, default to empty list    # 1151224更新:新增
+  - 5 functions    # 1151224更新:由 3 個增為 5 個
+    - `record_run(...) -> RunRecord`    # 1151224更新:收集每場戰鬥紀錄,參數不變
+      - pass `record_battle` to `simulate_run` as `on_battle`    # 內部函式,把 `battle` 的數據轉成 `BattleRecord`
+    - `simulate_batch(count, **options) -> list[RunRecord]`
+    - `summarize(records) -> dict`    # 1151224更新:多兩個欄位
+      - `totals` = `total_metrics(records)`
+      - `by_type` = `metrics_by_type(records)`
+    - `total_metrics(records) -> dict | None`    # 1151224更新:新增;整趟總和的平均
+      - return `None` if no run is cleared
+      - return the mean of each run's sum for every metric in `BATTLE_METRICS`    # 比照剩血,只算通關場次
+    - `metrics_by_type(records) -> dict`    # 1151224更新:新增;每場戰鬥的平均,依節點類型分組
+      - group all battles by `"battle"`, `"elite"` and `"boss"`, skip empty groups    # 包含打輸的戰鬥
+      - every group has the mean of each metric, `time_p90` and `count`
+- Update `ui/stats_report.py`    # 1151224更新:報表顯示新指標
+  - 3 constants    # 不變
+  - 4 functions    # 1151224更新:由 3 個增為 4 個
+    - `_format_metrics(m) -> str`    # 1151224更新:新增;底線表示內部使用
+      - format as `回合 / 受到傷害 / 回血 / 時間`
+    - `format_summary(name, summary) -> str`    # 1151224更新:多印兩種指標
+      - append `整趟平均` if `totals` is not `None`
+      - append one line per node type with `count` and `時間 P90`
+    - `report(count=DEFAULT_COUNT, print_fn=print) -> None`
+    - `main(argv=None) -> None`
+- Update `card.py`    # 1151224更新:新增「消耗」欄位(5-4c)
+  - A class
+    - `Card` (dataclass, `frozen=True`)
+      - 4 attributes    # 1151224更新:由 3 個增為 4 個
+        - `name` : str
+        - `cost` : int
+        - `effects` : list of dict, default to empty list
+        - `exhaust` : bool, default to `False`    # 1151224更新:新增;消耗,打出後本場戰鬥不再回到牌組
+      - A class method
+        - `from_dict(cls, data) -> Card`    # 1151224更新:讀入 `exhaust`,省略時為 `False`
+- Update `loader.py`    # 1151224更新:驗證 `exhaust`
+  - 7 constants    # 數量不變
+    - `_CARD_KEYS = {"name", "cost", "effects", "exhaust"}`    # 1151224更新:加入 `"exhaust"`
+  - 16 functions    # 數量不變
+    - `validate_card(data, where) -> None`    # 1151224更新:新增檢查
+      - raise `ValueError` if `exhaust` is given and is not a `bool`
+    - `load_enemies(path=None) -> dict`    # 1151224更新:新增檢查
+      - raise `ValueError` if a move has `exhaust`    # 敵人沒有牌組
+- Update `deck.py`    # 1151224更新:新增消耗堆
+  - A class
+    - `Deck`
+      - 5 attributes    # 1151224更新:由 4 個增為 5 個
+        - `_rng` : random.Random
+        - `draw_pile` : list
+        - `hand` : list
+        - `discard_pile` : list
+        - `exhaust_pile` : list    # 1151224更新:新增;消耗掉的牌,本場戰鬥不再洗回
+      - 4 methods    # 數量不變
+        - `play(card) -> None`    # 1151224更新:依 `card.exhaust` 決定去向
+          - move the card from hand to `exhaust_pile` if `card.exhaust`, otherwise to `discard_pile`    # 沒打出的消耗牌,回合結束照常進棄牌堆
+- Update `data/cards.json`    # 1151224更新:回血牌加上消耗
+  - `"包紮"` and `"回復"` : add `"exhaust": true`    # 堵住拖戰回血
+- Update `ui/cli.py`    # 1151224更新:顯示消耗標記
+  - 26 functions    # 數量不變
+    - `format_card(card) -> str`    # 1151224更新:消耗牌在最後加 ` [消耗]`
+      - return `name(費cost):effects` (+ ` [消耗]` if `card.exhaust`)    # 手牌與獎勵選牌都看得到
+- Update `scoring.py`    # 1151224更新:消耗型回血的溢出扣分
+  - 9 constants    # 1151224更新:由 8 個增為 9 個;其餘不變
+    - `EXHAUST_HEAL_THRESHOLD = 0.5`    # 1151224更新:新增;有效回血比例要「超過」此值才值得打(0 <= x < 1,0 = 不扣分)
+  - 9 functions    # 1151224更新:由 8 個增為 9 個;其餘不變
+    - `score_exhaust_waste(plan, missing_hp) -> float`    # 1151224更新:新增;回傳 0 或負數
+      - raise `ValueError` unless `0 <= EXHAUST_HEAL_THRESHOLD < 1`
+      - `wasted` = healing from exhaust cards that exceeds `missing_hp`
+      - return `-HEAL_WEIGHT * threshold / (1 - threshold) * wasted`    # 有效比例剛好等於門檻時,治療分與扣分抵銷
+- Update `planner.py`    # 1151224更新:評分納入溢出扣分
+  - 6 functions    # 數量不變
+    - `_evaluate(plan, battle, enemies, order) -> tuple`    # 1151224更新:治療分之後加上 `score_exhaust_waste`
+- Add `test_battle_metrics.py`, `test_battle_records.py`, `test_metrics_summary.py`, `test_card_exhaust.py`, `test_deck_exhaust.py`, `test_content_exhaust.py` and `test_planner_exhaust.py`
