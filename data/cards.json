@@ -11,8 +11,8 @@
     {"type": "delay", "value": 30, "target": "self"}
   ]},
   "猛攻": {"name": "猛攻", "cost": 3, "effects": [{"type": "damage", "value": 24}]},
-  "包紮": {"name": "包紮", "cost": 1, "effects": [{"type": "heal", "value": 6, "target": "self"}]},
-  "回復": {"name": "回復", "cost": 2, "effects": [{"type": "heal", "value": 12, "target": "self"}]},
+  "包紮": {"name": "包紮", "cost": 1, "exhaust": true, "effects": [{"type": "heal", "value": 6, "target": "self"}]},
+  "回復": {"name": "回復", "cost": 2, "exhaust": true, "effects": [{"type": "heal", "value": 12, "target": "self"}]},
   "疾走": {"name": "疾走", "cost": 1, "effects": [{"type": "advance", "value": 30, "target": "self"}]},
   "淬毒": {"name": "淬毒", "cost": 1, "effects": [{"type": "status", "name": "poison", "value": 4}]},
   "破甲": {"name": "破甲", "cost": 1, "effects": [{"type": "status", "name": "vulnerable", "value": 2}]},
