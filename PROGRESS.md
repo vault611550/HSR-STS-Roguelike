@@ -1,11 +1,11 @@
 # PROGRESS.md
  
-> 最後更新:2026-12-24
-> 目前階段:MVP 5 進行中;5-4c 回血牌消耗完成(分支 `feature/exhaust-cards`,606 passed,等待發 PR);下一步:5-4d 精英 / Boss 超時敵人變強
+> 最後更新:2026-12-29
+> 目前階段:MVP 5 進行中;5-4d 精英 / Boss 超時狂暴完成(分支 `feature/enrage`,634 passed,等待發 PR);下一步:5-4e 強度分析
 
 ## 一、專案摘要
  
-HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱;回復、包紮帶「消耗」(打出後本場戰鬥不再回到牌組)。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物、遺物池資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發。打贏精英會從 elite 遺物池隨機獲得 1 個未擁有的遺物(先遺物、後卡牌獎勵);`play_run(relics=[...])` 仍可指定起始遺物試玩。**可存檔 / 讀檔:`play_run(save_path=...)` 在每個節點之間(選路線之前)自動存成 JSON,`play_run(run=load_run(path), save_path=path)` 從存檔接續;run 結束(死亡或通關)時刪除存檔(permadeath)。** **可用 `core/simulation.py` 的 `simulate_run()` 不經 UI 自動跑完一趟 run(MVP 5 平衡模擬用)。** **`uv run python -m ui.stats_report [場數]` 批次模擬:`greedy_policy` 與 `smart_policy` × 四種組合,印出統計。**
+HSR 行動條 × STS 牌組構築的文字版 Roguelike。純 Python,核心與介面分離,目前以 Colab 開發,套件管理使用 uv。採用方案 A(單主角 + 時間軸)。可在 Colab 打一趟 run(`play_run()`:6 層地圖含戰鬥 / 休息 / 精英 / Boss、血量跨場保留、勝利後 3 選 1 獎勵選牌、牌組成長)或單場戰鬥(`play()`):CLI 顯示行動順序、敵人意圖、狀態層數;卡牌帶時間成本(推條)、拉條、中毒、易傷、虛弱;回復、包紮帶「消耗」(打出後本場戰鬥不再回到牌組)。卡牌、敵人、牌組、遭遇、獎勵池、地圖、遺物、遺物池資料都在 `data/*.json`,載入時驗證。戰鬥內有事件匯流排(`battle_start` / `player_turn_start` / `enemy_died`),遺物 = 資料(觸發事件 + 效果),`Run.relics` 持有遺物名,CLI 會顯示遺物觸發。打贏精英會從 elite 遺物池隨機獲得 1 個未擁有的遺物(先遺物、後卡牌獎勵);`play_run(relics=[...])` 仍可指定起始遺物試玩。**可存檔 / 讀檔:`play_run(save_path=...)` 在每個節點之間(選路線之前)自動存成 JSON,`play_run(run=load_run(path), save_path=path)` 從存檔接續;run 結束(死亡或通關)時刪除存檔(permadeath)。** **可用 `core/simulation.py` 的 `simulate_run()` 不經 UI 自動跑完一趟 run(MVP 5 平衡模擬用)。** **精英 / Boss 戰有時限(`data/maps.json` 的 `time_limit`):超時後敵人狂暴,傷害逐級提高,CLI 顯示倒數、升級提示與實際意圖傷害。** **`uv run python -m ui.stats_report [場數]` 批次模擬:`greedy_policy` 與 `smart_policy` × 四種組合,印出統計。**
 
 ## 二、MVP 進度
  
@@ -38,8 +38,8 @@ MVP 5 子項目(依序):
 | 5-3 升級戰鬥策略(`core/scoring.py`、`core/planner.py`:`smart_policy`) | ✅ 完成(PR #16 已 merge) |
 | 5-4a 分析工具(禁牌、自訂牌組與血量上限) | ✅ 完成(PR #17 已 merge) |
 | 5-4b 新指標(受到傷害、玩家回合數、戰鬥中回血、戰鬥時間) | ✅ 完成(PR #18 已 merge) |
-| 5-4c 回血牌加「消耗」(含 `smart_policy` 溢出扣分) | ✅ 完成(`feature/exhaust-cards`,待 merge) |
-| 5-4d 精英 / Boss 戰超時後敵人變強 | ⬜ 未開始 |
+| 5-4c 回血牌加「消耗」(含 `smart_policy` 溢出扣分) | ✅ 完成(PR #19 已 merge) |
+| 5-4d 精英 / Boss 戰超時後敵人變強(狂暴) | ✅ 完成(`feature/enrage`,待 merge) |
 | 5-4e 強度分析(卡牌、遺物、精英 vs 休息) | ⬜ 未開始 |
 | 5-5 數值調整(`data/*.json`) | ⬜ 未開始 |
  
@@ -77,7 +77,7 @@ project/
 │   ├── enemies.json     # slime / goblin / wolf / wolf_king(招式內嵌)
 │   ├── encounters.json  # easy / wolf_goblin / trio / boss_wolf_king
 │   ├── rewards.json     # common 池(全部 11 張卡)
-│   ├── maps.json        # act1(6 層,第 3 層休息 / 精英二選一,第 5 層休息,第 6 層 Boss)
+│   ├── maps.json        # act1(6 層,第 3 層休息 / 精英二選一,第 5 層休息,第 6 層 Boss;精英 / Boss 有 time_limit)
 │   ├── relics.json      # 懷錶 / 小紅珠 / 嗜血之牙(trigger + effects)
 │   └── relic_pools.json # elite 池(目前 = 全部 3 個遺物)
 ├── saves/               # 遊戲存檔(.gitignore 已排除,不進版控)
@@ -85,7 +85,7 @@ project/
 │   ├── __init__.py      # 空檔
 │   ├── cli.py           # play()、play_run()、_run_battle、_choose_reward、_choose_node、_start_run、_autosave、_clear_save、format_map、format_node、format_trigger、format_relics、format_resume、human policy、各種 format_*
 │   └── stats_report.py  # 批次報表:COMBOS、POLICIES、format_summary、report、main
-├── tests/               # 79 個測試檔,606 個測試(全過,Colab 已確認)
+├── tests/               # 84 個測試檔,634 個測試(全過,Colab 已確認)
 ├── pyproject.toml       # uv 管理,pytest 為 dev 依賴,含 pytest 設定
 ├── uv.lock              # 需 commit
 ├── .gitignore           # 含 saves/
@@ -128,7 +128,8 @@ class Enemy(Entity):
  
 # core/statuses.py
 POISON / VULNERABLE / WEAK; KNOWN_STATUSES
-def modify_damage(amount, source, target) -> int     # 先虛弱(x3//4)再易傷(x3//2),各自捨去
+ENRAGE = "enrage"; ENRAGE_PERCENT = 25             # 狂暴;刻意不在 KNOWN_STATUSES,資料檔不能施加
+def modify_damage(amount, source, target) -> int     # 先狂暴(x(100+25×層)//100)、再虛弱(x3//4)、再易傷(x3//2),各自捨去
 def start_of_action(unit) -> int                     # 中毒
 def end_of_action(unit) -> None                      # 易傷、虛弱 -1
  
@@ -159,6 +160,7 @@ def attach_relics(battle, relics) -> None            # relics = 遺物資料 dic
 # core/loader.py(錯誤一律 ValueError 並指出哪張卡、哪個欄位;未知欄位也報錯)
 DATA_DIR                                             # 以模組位置計算,不依賴工作目錄
 NODE_TYPES = ("battle", "elite", "rest", "boss"); MAX_CHOICES = 2
+TIMED_NODE_TYPES = ("elite", "boss")                 # 只有這兩類可寫 time_limit(正整數,選填)
 def validate_effect(effect, where) / validate_card(data, where)   # exhaust 可省略,有寫必須是 bool;敵人招式不可有 exhaust(load_enemies)
 def load_cards(path=None) -> dict                    # key 必須等於 name
 def load_decks(cards, path=None) -> dict
@@ -192,7 +194,8 @@ class Run:
     def rest(self) -> int                            # 回血並前進,回傳實際回復量
     def make_player(self) -> Entity                  # 每場新建,血量取自 Run
     def make_deck(self, rng) -> Deck                 # 由卡名建立獨立 Card
-    def start_battle(self, enemies, rng) -> Battle   # run 已結束 -> RuntimeError;建立 Battle 後 attach_relics(每場重新訂閱,不殘留)
+    def start_battle(self, enemies, rng, enrage_time=None) -> Battle   # run 已結束 -> RuntimeError;建立 Battle 後 attach_relics(每場重新訂閱,不殘留)
+        # enrage_time 由呼叫端傳入 node.get("time_limit")
     def finish_battle(self, battle) -> BattleResult  # 勝:血量帶回 + 回血;敗:hp=0
     def settle_battle(self, battle, node_type, rng) -> tuple[BattleResult, str | None]
         # 戰鬥節點打完後的結算(CLI 與模擬器共用):finish_battle -> 精英 grant_relic -> advance_node
@@ -236,6 +239,7 @@ def take_random(run, offer, rng) / skip_all(run, offer, rng)
 @dataclass
 class BattleRecord:
     node_type: str; turns: int; damage_taken: int; healed: int; time: float    # time = 結束時的 timeline.now
+    enrage_level: int = 0                            # 結束時的狂暴等級,0 = 沒超時
 @dataclass
 class RunRecord:
     seed; cleared; final_hp
@@ -249,12 +253,12 @@ def summarize(records) -> dict                       # 空清單 -> ValueError
     # deaths {(層索引, 節點類型): 場數};layer_hp [(平均血量, 到達場數)]
     # totals = total_metrics(records);by_type = metrics_by_type(records)
 def total_metrics(records) -> dict | None           # 整趟總和的平均(turns / damage_taken / healed / time),只算通關
-def metrics_by_type(records) -> dict                # {battle / elite / boss: 每場平均 + time_p90 + count},含打輸的戰鬥
+def metrics_by_type(records) -> dict                # {battle / elite / boss: 每場平均 + time_p90 + count + enrage_rate},含打輸的戰鬥
 
 # ui/stats_report.py(執行:uv run python -m ui.stats_report [場數])
 DEFAULT_COUNT = 2000; COMBOS                          # 偏休息 / 偏精英 × 隨機拿牌 / 全部跳過
 POLICIES                                              # greedy_policy / smart_policy;每種策略跑全部 COMBOS
-def format_summary(name, summary) -> str
+def format_summary(name, summary) -> str             # 精英 / Boss 行尾附「超時 x%」
 def report(count=2000, print_fn=print) -> None
 def main(argv=None) -> None
 
@@ -279,9 +283,12 @@ def smart_policy(battle, banned=frozenset())         # policy 介面(用 functoo
     # 只看手牌、能量、意圖、行動順序、狀態,不看抽牌堆;simulate_run 預設仍是 greedy_policy
 
 # core/battle.py
-HAND_SIZE = 5; DEFAULT_ENERGY = 3; MAX_ACTIONS = 1000; PREVIEW_MIN = 5; PREVIEW_LIMIT = 10
+HAND_SIZE = 5; DEFAULT_ENERGY = 3; MAX_ACTIONS = 1000; PREVIEW_MIN = 5; PREVIEW_LIMIT = 10; ENRAGE_INTERVAL = 100
 class Battle:
-    def __init__(self, player, enemies, deck=None, max_energy=3, hand_size=5)
+    def __init__(self, player, enemies, deck=None, max_energy=3, hand_size=5, enrage_time=None)   # enrage_time <= 0 -> ValueError
+    enrage_time; enrage_level: int
+    def time_to_next_enrage(self)                    # 沒有時限 -> None;下限 0
+        # 等級只在玩家回合開始(start_player_turn)更新:now >= 時限 -> 1 + (now - 時限) // 100,套到存活敵人
     result; energy; last_poison_loss
     player_turns: int                                # 玩家回合數(start_player_turn 時 +1)
     events: EventBus                                 # 遺物(日後也可以是敵人)在這裡訂閱
@@ -311,6 +318,8 @@ def play_run(seed=None, map_name="act1", input_fn=input, print_fn=print, policy=
     #     不合法組合在開打前丟 ValueError(沒有任何輸出、沒有存檔):run 與 relics 同時給 / run 已結束 / run.reward_offer 非空
 def _start_run(map_name, relics, run) -> Run         # 新 run 或接續既有 run 的驗證與準備
 def format_resume(run) -> str
+# format_enrage(battle):「狂暴 N 級,距離下一級 X」,只在有時限的戰鬥顯示(0 級也顯示);升級時 human policy 提示一次
+# format_move(card, source=None, target=None):有給 source 時顯示實際傷害;format_enemy_action(..., move_text=None):招式文字在行動前算好
 # format_card:消耗牌後面加 " [消耗]"(手牌與獎勵選牌都看得到;format_move 不受影響)
 def make_human_policy(input_fn=input, print_fn=print)
 def format_unit / format_status / format_order / format_card / format_move / format_intents / format_enemy_action / format_poison / format_map / format_node / format_trigger / format_relics
@@ -330,6 +339,7 @@ def format_unit / format_status / format_order / format_card / format_move / for
 - 狼王(Boss):速度 80、血 112、循環 撕咬 12 → 震天嚎叫(玩家延後 30% + 虛弱 1)→ 撕咬 12 → 猛撲 20
 - 遭遇:easy(史萊姆、哥布林)、wolf_goblin(狼、哥布林)、trio(史萊姆、哥布林、狼)、boss_wolf_king(狼王)
 - 地圖 act1:easy → wolf_goblin → [休息 / 精英 trio] → wolf_goblin → 休息 → Boss;休息回 30%(24 血)
+- 超時狂暴:精英時限 650、Boss 800;超時後的第一個玩家回合升 1 級,之後每 100 時間再升 1 級;每級敵人傷害 +25%(線性、無上限);一般戰鬥沒有時限
 - 玩家:血 80、速度 100、能量 3、手牌 5;戰後回血預設 0%
 - 遺物(`data/relics.json`,效果一律作用在自己):
   - 懷錶:`battle_start`,自己拉條 30%
@@ -420,6 +430,29 @@ def format_unit / format_status / format_order / format_card / format_move / for
 - 門檻 0 / 0.25 / 0.5 / 0.75(smart,各 500 場):平均剩血差距在 1 以內,回血隨門檻提高略降
 - 和 5-4b 基準比(smart):平均剩血少約 4~8、戰鬥中回血少約 16~26%,回合與時間只小幅下降,通關率仍全 100%
 - 精英路線回血(約 60)仍遠多於休息路線(約 31);可能與多一場戰鬥、精英遺物有關,尚未拆開驗證
+- **5-4d 基準:超時狂暴後(2026-12-29,各 2000 場,精英會掉遺物,無起始遺物,Colab 已確認;目前的基準數字)**
+
+通關剩血「平均 / P10 / 最低」(括號為通關數,未標 = 2000/2000)
+
+| 組合 | greedy_policy | smart_policy |
+|---|---|---|
+| 休息 + 隨機拿牌 | 36.7 / 30 / 2(1989) | 45.0 / 36 / 24 |
+| 休息 + 全部跳過 | 37.8 / 33 / 8 | 42.8 / 35 / 27 |
+| 精英 + 隨機拿牌 | 23.5 / 8 / 1(1733) | 46.6 / 32 / 1 |
+| 精英 + 全部跳過 | 21.2 / 8 / 1(1953) | 45.2 / 34 / 5 |
+
+超時比例(精英 / Boss)
+
+| 組合 | greedy_policy | smart_policy |
+|---|---|---|
+| 休息 + 隨機拿牌 | - / 51.5% | - / 9.7% |
+| 休息 + 全部跳過 | - / 20.9% | - / 0.7% |
+| 精英 + 隨機拿牌 | 60.7% / 47.0% | 4.6% / 9.2% |
+| 精英 + 全部跳過 | 37.6% / 16.7% | 0.4% / 0.7% |
+
+- `smart_policy` 和 5-4c 基準幾乎相同(正常打不太受影響);打得慢的 `greedy_policy` 超時多、死亡略增
+- AI 不會刻意拖戰,「故意拖」的情況模擬量不到,靠傷害線性成長保證
+- 時限維持 650 / 800,5-5 與其他數值一起評估
 - **已略過**:4-3 的「精英掉落」模擬(2026-12-21 決定):手動試玩精英路線沒有明顯問題,完整平衡等所有功能完善後統一測試(MVP 5)
  
 ## 六、已定案的設計決策
@@ -543,13 +576,18 @@ def format_unit / format_status / format_order / format_card / format_move / for
 | 2026-12-24 | 消耗用卡牌欄位 `"exhaust": true`(不用效果類型);之後有其他關鍵字再考慮改成 `keywords` 清單;敵人招式不可有 `exhaust` | 消耗是牌的去向,不是對目標的效果;目前只有一個關鍵字 |
 | 2026-12-24 | `Deck` 增加 `exhaust_pile`,由 `Deck.play` 依 `card.exhaust` 決定去向;只有打出才消耗 | 規則只有一處、可測試;日後可顯示或回收 |
 | 2026-12-24 | `smart_policy` 對消耗型回血的溢出扣分,門檻為常數 `EXHAUST_HEAL_THRESHOLD = 0.5`;`greedy_policy` 不改 | 避免 AI 浪費一次性回血;門檻可調;保留比較基準 |
+| 2026-12-29 | 狂暴 = 敵人傷害每級 +25%,線性無上限;不採固定加值或加速;控制效果不變 | 強弱招等比例、難度好估;加速要改 Timeline 速度,且連帶影響中毒、虛弱、推條 |
+| 2026-12-29 | 等級只在玩家回合開始時依 `timeline.now` 更新,之後每 100 升一級 | 玩家回合中看到的意圖與實際一致 |
+| 2026-12-29 | 時限:精英 650、Boss 800(略高於 5-4c 的時間 P90);放 `data/maps.json` 節點選填欄位 `time_limit`,只限 elite / boss | 正常打超時不到一成;調數值只改資料;放錯節點載入時就報錯 |
+| 2026-12-29 | 狂暴用敵人身上的 `enrage` 狀態,在 `modify_damage` 計算,不放進 `KNOWN_STATUSES` | 實際結算與 AI 估算共用一份規則;卡牌資料不能施加 |
+| 2026-12-29 | CLI:有時限的戰鬥一直顯示等級與倒數(含 0 級);意圖顯示實際傷害,手牌維持卡面數值 | 玩家不用心算;資訊只多一行 |
  
 ## 七、待辦事項
  
 ### 下一步(最多 3 項)
-- [ ] 發 5-4c 的 PR(`feature/exhaust-cards`)並 merge
-- [ ] 5-4d 精英 / Boss 超時敵人變強(時限參考 5-4c 的時間 P90:精英約 620~630、Boss 約 730~790)
+- [ ] 發 5-4d 的 PR(`feature/enrage`)並 merge
 - [ ] 5-4e 強度分析(卡牌、遺物、精英 vs 休息)
+- [ ] 5-5 數值調整(含狂暴時限 650 / 800 與每級 +25%)
  
 ### 之後
 - [ ] 存檔亂數升級成選項 C(seed + 依節點推導子 seed),讀檔後該節點可重現;要改 `play_run` 的 rng 使用方式與既有測試
@@ -585,7 +623,9 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 | 問題 | 嚴重度 | 備註 |
 |---|---|---|
-| 拖戰回血:回血牌已加消耗,但遺物回血(小紅珠)仍可拖戰 | 中 | 5-4d 只處理精英 / Boss;一般戰鬥是否需要處理,5-4e 再量 |
+| 拖戰回血:遺物回血(小紅珠)在一般戰鬥仍可拖戰 | 低 | 精英 / Boss 已有狂暴;一般戰鬥是否需要處理,5-4e 再量 |
+| 玩家有易傷時,意圖傷害可能高估 | 低 | 易傷在玩家回合結束就減一層;目前沒有敵人對玩家施加易傷,之後新增時要處理 |
+| `smart_policy` 不會預先考慮狂暴升級 | 低 | 只透過目前的敵人狀態看到加成 |
 | 敵人也有拉條時可能無限回合 | 中 | 目前只有玩家能拉條且每回合一次;run() 的 max_actions 為兜底 |
 | 精英與休息路線的取捨尚未平衡 | 低 | 5-3 模擬:`smart_policy` 下精英路線平均剩血高於休息路線(跟 5-2 的 greedy 結果相反);5-4 分析 |
 | 數值平衡未調整 | 低 | 普通敵人偏弱;Boss 對 greedy_policy 已有壓力(見第五節),待手動試玩或 MVP 5 模擬 |
@@ -620,7 +660,9 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 ## 九、測試狀態
  
-- 79 個測試檔 / 606 個測試全過(執行:`uv run pytest`),Colab 已確認(2026-12-24)
+- 84 個測試檔 / 634 個測試全過(執行:`uv run pytest`),Colab 已確認(2026-12-29)
+- 5-4d 新增:狂暴傷害與升級時機、`time_limit` 載入驗證、`Run` / 模擬器 / CLI 接線、倒數與升級提示、實際意圖傷害、超時比例指標
+- 尚未記錄 5-4d 的手動試玩結果
 - 5-4c 新增:`exhaust` 欄位與載入驗證、消耗堆(不洗回、未打出照常棄置)、資料與 CLI 標示、AI 門檻(預設、可調、非法值)
 - 5-4b 新增:傷害 / 回血 / 回合計數、每場紀錄(血量對帳,假設戰後回血 0%)、`on_battle` 不改變結果、彙總與報表
 - 5-4a 新增:禁牌(不出指定牌、不改手牌)、自訂起始牌組與血量上限
@@ -669,6 +711,7 @@ def format_unit / format_status / format_order / format_card / format_move / for
 - 實際玩一場:`from ui.cli import play; play()`;一趟 run:`from ui.cli import play_run; play_run(seed=1)`;帶遺物試玩:`play_run(seed=1, relics=["懷錶", "小紅珠"])`;走精英路線(第 3 層選 2)可拿到遺物
 - 存檔試玩:`play_run(seed=1, save_path="saves/run.json")`(打到中途可中斷儲存格);接續:`from core.savegame import load_run; play_run(run=load_run("saves/run.json"), save_path="saves/run.json")`
 - 想試玩疾走:臨時組 Battle 與牌組
+- 想快速看到狂暴:`Run().start_battle(..., enrage_time=200)` 搭配 `ui.cli._run_battle` 與 `make_human_policy()`
 - GitHub token:Fine-grained,只授權此 repo,Contents = Read and write,90 天到期(約 2027-03 初)後重新產生
 - Git 流程:功能分支 + PR(`feature/`、`fix/`、`docs/`、`refactor/` + 簡短英文)
 - 固定 seed(除錯用):`play(seed=...)`、`play_run(seed=...)`;測試中常用 0
@@ -677,19 +720,19 @@ def format_unit / format_status / format_order / format_card / format_move / for
  
 ## 十一、本次對話交接
 
-- 目前分支:`feature/exhaust-cards`(5-4c;已 push,尚未發 PR / merge)
-- 這次完成了:卡牌消耗機制、回復與包紮加消耗、`smart_policy` 溢出扣分、新基準;測試 582 -> 606
-- 卡住或不確定的地方:無
-- 下次從哪裡開始:確認 5-4c 已 merge,做 5-4d(先討論設計選項)
+- 目前分支:`feature/enrage`(5-4d;已 push,尚未發 PR / merge)
+- 這次完成了:超時狂暴(核心、地圖資料、接線、CLI 顯示)、超時比例指標、新基準;測試 606 -> 634
+- 卡住或不確定的地方:無;時限與加成數值留到 5-5 評估
+- 下次從哪裡開始:確認 5-4d 已 merge,做 5-4e(先討論分析方法)
 
-### 新對話交接訊息(5-4c merge 後,開新對話時整段貼給 Claude)
+### 新對話交接訊息(5-4d merge 後,開新對話時整段貼給 Claude)
 
 ```
 我們在做 HSR 行動條 × STS 牌組構築的文字版 Roguelike(純 Python、Colab + uv、功能分支 + PR 流程)。
 請先讀取 Project 中的 PROGRESS.md(內含完整設計決策、介面、流程備忘),再用一兩句話確認目前階段與下一步。
 
-目前進度:MVP 5 的 5-1 ~ 5-4c 完成,606 個測試全過;回血牌消耗後的基準在第五節。
-下一步:5-4d 精英 / Boss 超時敵人逐級變強(暫定用 timeline.now 計時、畫面顯示倒數,時限參考第五節的時間 P90)。有設計選項請先列出取捨與建議,等我決定後再開分支寫程式。
+目前進度:MVP 5 的 5-1 ~ 5-4d 完成,634 個測試全過;超時狂暴後的基準在第五節。
+下一步:5-4e 強度分析(卡牌、遺物、精英 vs 休息)。請先列出分析方法的選項與建議,等我決定後再開分支寫程式。
 
 請遵守:
 - 回答用繁體中文,程式碼註解繁體中文、變數函式名英文;commit message 用英文

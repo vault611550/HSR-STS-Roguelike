@@ -3,7 +3,7 @@ from enum import Enum
 
 from core.effects import apply_card_effects
 from core.events import BATTLE_START, ENEMY_DIED, PLAYER_TURN_START, EventBus
-from core.statuses import end_of_action, start_of_action
+from core.statuses import ENRAGE, end_of_action, start_of_action
 from core.timeline import Timeline
 
 HAND_SIZE = 5       # 規則 A:每次輪到玩家抽 5 張
@@ -11,6 +11,7 @@ DEFAULT_ENERGY = 3  # 每次輪到玩家能量回滿
 MAX_ACTIONS = 1000  # run() 的行動上限,防止無限戰鬥
 PREVIEW_MIN = 5     # 行動順序預覽:至少顯示幾次行動
 PREVIEW_LIMIT = 10  # 行動順序預覽:最多顯示幾次(避免一行過長)
+ENRAGE_INTERVAL = 100  # 超時後每經過多少時間再升一級
 
 
 def _has_advance(card) -> bool:
@@ -26,11 +27,14 @@ class BattleResult(Enum):
 
 class Battle:
     def __init__(self, player, enemies, deck=None,
-                 max_energy: int = DEFAULT_ENERGY, hand_size: int = HAND_SIZE) -> None:
+                 max_energy: int = DEFAULT_ENERGY, hand_size: int = HAND_SIZE,
+                 enrage_time: int | None = None) -> None:
         if not enemies:
             raise ValueError("至少需要一隻敵人")
         if max_energy < 0 or hand_size < 0:
             raise ValueError("max_energy 與 hand_size 不能是負數")
+        if enrage_time is not None and enrage_time <= 0:
+            raise ValueError("enrage_time 必須大於 0")
         self.player = player
         self.enemies = list(enemies)
         self.deck = deck              # 只有玩家有牌組;None 代表不使用手牌系統
@@ -40,6 +44,8 @@ class Battle:
         self._advance_used = False    # 本回合是否已用過拉條(防連續行動)
         self.last_poison_loss = 0     # 最近一次 step 開始時,行動者因中毒損失的血量(給 UI 顯示)
         self.player_turns = 0         # 玩家回合數(模擬統計用)
+        self.enrage_time = enrage_time   # None = 這場戰鬥沒有時限
+        self.enrage_level = 0
         self.events = EventBus()      # 事件匯流排:遺物(日後也可以是敵人)在這裡訂閱
         self.trigger_log: list[str] = []   # 最近一次 step 內觸發的遺物名(給 UI 顯示),每次 step 開頭清空
         self._started = False         # battle_start 是否已發出(第一次 step 時發)
@@ -138,6 +144,7 @@ class Battle:
         self._require_deck()
         self.energy = self.max_energy
         self.player_turns += 1
+        self._update_enrage()   # 只在玩家回合開始時升級,回合中意圖不會突然變動
         self._advance_used = False
         drawn = self.deck.draw(self.hand_size)
         self.events.emit(PLAYER_TURN_START)   # 抽牌、能量回滿之後
@@ -225,3 +232,22 @@ class Battle:
                 # 每個新死亡的敵人發一次(含死於中毒);玩家死亡不發
                 if unit is not self.player:
                     self.events.emit(ENEMY_DIED, enemy=unit)
+
+    # ---- 超時狂暴 ----
+
+    def time_to_next_enrage(self):
+        """距離下一級狂暴還有多少時間;沒有時限回傳 None。"""
+        if self.enrage_time is None:
+            return None
+        threshold = self.enrage_time + self.enrage_level * ENRAGE_INTERVAL
+        return max(0, threshold - self.timeline.now)
+
+    def _update_enrage(self) -> None:
+        """依目前時間更新狂暴等級,並套到存活的敵人身上。"""
+        if self.enrage_time is None or self.timeline.now < self.enrage_time:
+            return
+        self.enrage_level = 1 + int((self.timeline.now - self.enrage_time) // ENRAGE_INTERVAL)
+        for enemy in self.enemies:
+            gain = self.enrage_level - enemy.get_status(ENRAGE)
+            if enemy.is_alive and gain > 0:
+                enemy.add_status(ENRAGE, gain)

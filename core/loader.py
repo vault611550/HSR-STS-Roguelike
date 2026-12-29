@@ -184,6 +184,7 @@ def load_rewards(cards: dict, path=None) -> dict:
 
 # ---------- 地圖 ----------
 NODE_TYPES = ("battle", "elite", "rest", "boss")
+TIMED_NODE_TYPES = ("elite", "boss")  # 可以設定 time_limit(超時狂暴)的節點
 MAX_CHOICES = 2  # 每層最多幾個節點可選
 
 
@@ -199,10 +200,17 @@ def _validate_node(node, encounters, where) -> None:
         _check_keys(node, {"type"}, where)
         return
 
-    _check_keys(node, {"type", "encounter"}, where)
+    allowed = {"type", "encounter"}
+    if node_type in TIMED_NODE_TYPES:
+        allowed.add("time_limit")
+    _check_keys(node, allowed, where)
     encounter = node.get("encounter")
     if not isinstance(encounter, str) or encounter not in encounters:
         raise ValueError(f"{where}: 不存在的遭遇 {encounter!r}")
+    if "time_limit" in node:
+        limit = node["time_limit"]
+        if not _is_int(limit) or limit <= 0:
+            raise ValueError(f"{where}: time_limit 必須是正整數")
 
 
 def load_maps(encounters, path=None) -> dict:

@@ -115,10 +115,12 @@ class Run:
         """由卡名清單建立獨立的 Card 物件(Deck 以 is 辨識手牌)。"""
         return Deck([Card.from_dict(CARD_DATA[name]) for name in self.deck], rng)
 
-    def start_battle(self, enemies, rng: random.Random) -> Battle:
+    def start_battle(self, enemies, rng: random.Random,
+                     enrage_time: int | None = None) -> Battle:
         if self.is_over:
             raise RuntimeError("這趟 run 已經結束")
-        battle = Battle(self.make_player(), enemies, deck=self.make_deck(rng))
+        battle = Battle(self.make_player(), enemies, deck=self.make_deck(rng),
+                        enrage_time=enrage_time)
         # 每場戰鬥重新訂閱:遺物的觸發狀態只存在這場 battle 的事件匯流排裡,不殘留到下一場
         attach_relics(battle, [RELIC_DATA[name] for name in self.relics])
         return battle

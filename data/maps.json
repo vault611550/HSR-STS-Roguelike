@@ -2,9 +2,9 @@
   "act1": [
     [{"type": "battle", "encounter": "easy"}],
     [{"type": "battle", "encounter": "wolf_goblin"}],
-    [{"type": "rest"}, {"type": "elite", "encounter": "trio"}],
+    [{"type": "rest"}, {"type": "elite", "encounter": "trio", "time_limit": 650}],
     [{"type": "battle", "encounter": "wolf_goblin"}],
     [{"type": "rest"}],
-    [{"type": "boss", "encounter": "boss_wolf_king"}]
+    [{"type": "boss", "encounter": "boss_wolf_king", "time_limit": 800}]
   ]
 }
