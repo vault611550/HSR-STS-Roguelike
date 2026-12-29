@@ -55,8 +55,10 @@ def format_summary(name, summary) -> str:
     if totals:
         lines.append(f"整趟平均:{_format_metrics(totals)}")
     for node, stats in summary["by_type"].items():
+        # 只有精英 / Boss 有時限
+        enrage = f"(超時 {stats['enrage_rate']:.1%})" if node != "battle" else ""
         lines.append(f"{NODE_LABELS[node]}({stats['count']}場):{_format_metrics(stats)}"
-                     f"(時間 P90 {stats['time_p90']:.0f})")
+                     f"(時間 P90 {stats['time_p90']:.0f}){enrage}")
     return "\n".join(lines)
 
 

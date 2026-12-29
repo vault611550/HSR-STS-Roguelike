@@ -16,6 +16,7 @@ class BattleRecord:
     damage_taken: int
     healed: int
     time: float
+    enrage_level: int = 0   # 結束時的狂暴等級,0 = 沒超時
 
 
 @dataclass
@@ -45,7 +46,8 @@ def record_run(seed, map_name=DEFAULT_MAP, policy=greedy_policy,
         player = battle.player
         battles.append(BattleRecord(node_type, battle.player_turns,
                                     player.damage_taken, player.healed,
-                                    float(battle.timeline.now)))
+                                    float(battle.timeline.now),
+                                    battle.enrage_level))
 
     run = simulate_run(seed=seed, map_name=map_name, policy=policy,
                        route_policy=recording_route,
@@ -123,5 +125,6 @@ def metrics_by_type(records) -> dict:
         times = sorted(b.time for b in battles)
         stats["time_p90"] = times[len(times) * 9 // 10]
         stats["count"] = len(battles)
+        stats["enrage_rate"] = sum(b.enrage_level > 0 for b in battles) / len(battles)
         result[node_type] = stats
     return result
