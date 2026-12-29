@@ -9,11 +9,13 @@ from core.deck import Deck
 from core.entity import Entity
 from core.run import DEFAULT_MAP, Run
 from core.savegame import delete_save, save_run
+from core.statuses import ENRAGE_PERCENT, modify_damage
 from core.targeting import needs_target
 
 EFFECT_LABELS = {"damage": "傷害", "heal": "回復", "delay": "延後", "advance": "提前"}
 PERCENT_EFFECTS = {"delay", "advance"}   # 數值是百分比的效果,顯示時加 %
-STATUS_LABELS = {"poison": "中毒", "vulnerable": "易傷", "weak": "虛弱"}   # 順序 = 顯示順序
+STATUS_LABELS = {"poison": "中毒", "vulnerable": "易傷", "weak": "虛弱",
+                 "enrage": "狂暴"}   # 順序 = 顯示順序
 NODE_LABELS = {"battle": "戰鬥", "elite": "精英", "rest": "休息", "boss": "Boss"}
 
 
@@ -52,16 +54,21 @@ def format_order(battle) -> str:
     return "接下來:" + " → ".join(unit.name for _, unit in order)
 
 
-def _format_effects(card) -> str:
+def _format_effects(card, source=None, target=None) -> str:
     parts = []
     for effect in card.effects:
+        value = effect["value"]
+        # 有給攻擊者時,傷害顯示實際會打多少(含狂暴、虛弱、易傷)
+        if source is not None and effect["type"] == "damage":
+            hit = source if effect.get("target") == "self" else target
+            value = modify_damage(value, source, hit)
         if effect["type"] == "status":
             label = "施加" + STATUS_LABELS.get(effect["name"], effect["name"])
         else:
             label = EFFECT_LABELS.get(effect["type"], effect["type"])
         unit = "%" if effect["type"] in PERCENT_EFFECTS else ""
         suffix = "(自己)" if effect.get("target") == "self" else ""
-        parts.append(f"{label}{effect['value']}{unit}{suffix}")
+        parts.append(f"{label}{value}{unit}{suffix}")
     return " ".join(parts)
 
 
@@ -70,9 +77,9 @@ def format_card(card) -> str:
     return f"{card.name}(費{card.cost}):{_format_effects(card)}{tag}"
 
 
-def format_move(card) -> str:
+def format_move(card, source=None, target=None) -> str:
     """敵人招式:招式名(效果),例如 撞擊(傷害6)。敵人不花能量,所以不顯示費用。"""
-    return f"{card.name}({_format_effects(card)})"
+    return f"{card.name}({_format_effects(card, source, target)})"
 
 
 def format_intents(battle) -> list[str]:
@@ -82,14 +89,14 @@ def format_intents(battle) -> list[str]:
         if not enemy.is_alive:
             continue
         move = getattr(enemy, "intent", None)
-        text = format_move(move) if move is not None else "(無)"
+        text = format_move(move, enemy, battle.player) if move is not None else "(無)"
         lines.append(f"  {enemy.name} → {text}")
     return lines
 
 
-def format_enemy_action(actor, move, hp_lost: int) -> str:
+def format_enemy_action(actor, move, hp_lost: int, move_text=None) -> str:
     """敵人行動訊息;只有玩家血量有變化時才附上損失。"""
-    text = f"{actor.name} 使用 {format_move(move)}" if move is not None else f"{actor.name} 行動"
+    text = f"{actor.name} 使用 {move_text or format_move(move)}" if move is not None else f"{actor.name} 行動"
     if hp_lost > 0:
         text += f",你損失 {hp_lost} 血"
     return text
@@ -134,11 +141,15 @@ def _confirm_end_turn(input_fn) -> bool:
 
 def make_human_policy(input_fn=input, print_fn=print):
     """回傳一個 policy(battle) -> (card, target) 或 None,介面與 greedy_policy 相同。"""
+    seen = {"battle": None, "level": 0}   # 已經提示過的狂暴等級
     def policy(battle):
         while True:
+            _announce_enrage(battle, seen, print_fn)
             # 戰場資訊區
             print_fn("")
             print_fn(format_status(battle))
+            if battle.enrage_time is not None:
+                print_fn(format_enrage(battle))
             print_fn(format_order(battle))
             for line in format_intents(battle):
                 print_fn(line)
@@ -184,6 +195,8 @@ def _run_battle(battle, policy, print_fn) -> BattleResult:
         # 行動前先看誰會行動、用哪一招(step 之後意圖已前進到下一招)
         upcoming = battle.preview_order(1, 1)
         move = getattr(upcoming[0][1], "intent", None) if upcoming else None
+        # 招式文字要在行動前算好:行動後虛弱層數會減少,數字會對不上
+        move_text = format_move(move, upcoming[0][1], player) if move is not None else None
         actor = battle.step(policy)
         # 這一步觸發的遺物(core 只記錄,由這裡印出);整步結束後才印,見 PROGRESS 已知限制
         for name in battle.trigger_log:
@@ -195,7 +208,7 @@ def _run_battle(battle, policy, print_fn) -> BattleResult:
             if battle.last_poison_loss > 0:
                 print_fn(format_poison(actor, battle.last_poison_loss))
             if actor.is_alive:   # 死於中毒的敵人不行動
-                print_fn(format_enemy_action(actor, move, hp_before - player.hp))
+                print_fn(format_enemy_action(actor, move, hp_before - player.hp, move_text))
 
     print_fn("")
     print_fn(format_status(battle))
@@ -372,3 +385,21 @@ def format_resume(run) -> str:
     total = len(MAP_DATA[run.map_name])
     floor = min(run.node_index + 1, total)   # 已通關的 run 不顯示「第 N+1 層」
     return f"繼續存檔:第 {floor}/{total} 層,血量 {run.hp}/{run.max_hp}"
+
+
+# ---- 超時狂暴 ----
+
+def format_enrage(battle) -> str:
+    """狂暴等級與倒數,只用在有時限的戰鬥。"""
+    remaining = float(battle.time_to_next_enrage())
+    return f"狂暴 {battle.enrage_level} 級,距離下一級 {remaining:.0f}"
+
+
+def _announce_enrage(battle, seen: dict, print_fn) -> None:
+    """狂暴升級時提示一次(同一回合重複顯示戰場時不再提示)。"""
+    if seen["battle"] is not battle:
+        seen["battle"], seen["level"] = battle, 0
+    if battle.enrage_level > seen["level"]:
+        seen["level"] = battle.enrage_level
+        print_fn("")
+        print_fn(f"!! 敵人進入狂暴 {battle.enrage_level} 級:傷害 +{ENRAGE_PERCENT * battle.enrage_level}%")
