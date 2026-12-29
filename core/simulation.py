@@ -64,7 +64,8 @@ def simulate_run(seed=None, map_name=DEFAULT_MAP, policy=greedy_policy,
             run.rest()
             continue
 
-        battle = run.start_battle(make_encounter(node["encounter"]), rng)
+        battle = run.start_battle(make_encounter(node["encounter"]), rng,
+                                  enrage_time=node.get("time_limit"))
         battle.run(policy)
         if on_battle is not None:
             on_battle(node["type"], battle)

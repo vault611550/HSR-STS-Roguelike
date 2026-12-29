@@ -310,7 +310,8 @@ def play_run(seed=None, map_name=DEFAULT_MAP, input_fn=input, print_fn=print,
             print_fn(f"休息回復 {restored} 血,目前 {run.hp}/{run.max_hp}")
             continue
 
-        battle = run.start_battle(make_encounter(node["encounter"]), rng)
+        battle = run.start_battle(make_encounter(node["encounter"]), rng,
+                                  enrage_time=node.get("time_limit"))
         _run_battle(battle, policy, print_fn)
         result, relic = run.settle_battle(battle, node["type"], rng)
         if result is BattleResult.LOST:
